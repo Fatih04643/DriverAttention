@@ -6,9 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.driverattention.analysis.CalibrationResult
 import com.example.driverattention.analysis.DetectionConfig
+import com.example.driverattention.analysis.EyeStateMethod
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -27,6 +29,8 @@ data class AppSettings(
     val yawLimitDeg: Float = 30f,
     val pitchDownLimitDeg: Float = 20f, // "aşağı" yönde kaç derece (pozitif tutulur)
     val distractionSec: Float = 2f,
+    // Faz 9: göz açık/kapalı kararı hangi yöntemle verilsin (varsayılan hibrit)
+    val eyeStateMethod: EyeStateMethod = EyeStateMethod.HYBRID,
     // --- Uyarılar ---
     val soundEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,
@@ -72,6 +76,7 @@ class SettingsRepository(context: Context) {
         val YAW_LIMIT = floatPreferencesKey("yaw_limit")
         val PITCH_DOWN = floatPreferencesKey("pitch_down")
         val DISTRACTION_SEC = floatPreferencesKey("distraction_sec")
+        val EYE_METHOD = stringPreferencesKey("eye_method")
         val SOUND = booleanPreferencesKey("sound")
         val VIBRATION = booleanPreferencesKey("vibration")
         val VOICE = booleanPreferencesKey("voice")
@@ -95,6 +100,8 @@ class SettingsRepository(context: Context) {
             yawLimitDeg = p[Keys.YAW_LIMIT] ?: d.yawLimitDeg,
             pitchDownLimitDeg = p[Keys.PITCH_DOWN] ?: d.pitchDownLimitDeg,
             distractionSec = p[Keys.DISTRACTION_SEC] ?: d.distractionSec,
+            eyeStateMethod = p[Keys.EYE_METHOD]?.let { runCatching { EyeStateMethod.valueOf(it) }.getOrNull() }
+                ?: d.eyeStateMethod,
             soundEnabled = p[Keys.SOUND] ?: d.soundEnabled,
             vibrationEnabled = p[Keys.VIBRATION] ?: d.vibrationEnabled,
             voiceEnabled = p[Keys.VOICE] ?: d.voiceEnabled,
@@ -118,6 +125,7 @@ class SettingsRepository(context: Context) {
             p[Keys.YAW_LIMIT] = s.yawLimitDeg
             p[Keys.PITCH_DOWN] = s.pitchDownLimitDeg
             p[Keys.DISTRACTION_SEC] = s.distractionSec
+            p[Keys.EYE_METHOD] = s.eyeStateMethod.name
             p[Keys.SOUND] = s.soundEnabled
             p[Keys.VIBRATION] = s.vibrationEnabled
             p[Keys.VOICE] = s.voiceEnabled

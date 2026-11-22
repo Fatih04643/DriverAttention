@@ -12,6 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -25,6 +28,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.driverattention.analysis.EyeStateMethod
 import com.example.driverattention.data.AppSettings
 import com.example.driverattention.data.SettingsRepository
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,6 +70,28 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         Text("Ayarlar", style = MaterialTheme.typography.headlineSmall)
 
         Section("Göz (mikro uyku)")
+        Text("Göz durumu yöntemi")
+        // EAR: geometri · CNN: eğitilmiş model · Hibrit: ikisi birlikte (varsayılan)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val options = listOf(
+                EyeStateMethod.EAR to "EAR",
+                EyeStateMethod.CNN to "CNN",
+                EyeStateMethod.HYBRID to "Hibrit",
+            )
+            options.forEachIndexed { index, (method, label) ->
+                SegmentedButton(
+                    selected = s.eyeStateMethod == method,
+                    onClick = { viewModel.update { it.copy(eyeStateMethod = method) } },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                ) { Text(label) }
+            }
+        }
+        Text(
+            "Hibrit: ikisi de kapalı derse kapalı; biri çok eminse (EAR < 0.8·eşik veya CNN > 0.9) tek başına yeter. " +
+                "Seçimden bağımsız olarak üç yöntemin kararı da CSV'ye yazılır.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         SliderSetting(
             label = "Kalibrasyon katsayısı", value = s.earCalibrationFactor, range = 0.5f..0.95f, steps = 8,
             format = { "%.2f".format(it) },

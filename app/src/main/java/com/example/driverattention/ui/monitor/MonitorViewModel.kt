@@ -1,6 +1,7 @@
 package com.example.driverattention.ui.monitor
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -26,6 +27,13 @@ import com.example.driverattention.location.SpeedSource
 import com.example.driverattention.analysis.Point2
 import com.example.driverattention.camera.FrameAnalyzer
 import com.example.driverattention.camera.FrameInfo
+import com.example.driverattention.camera.FrameStore
+import com.example.driverattention.analysis.EyeStateDecisions
+import com.example.driverattention.analysis.EyeStateFusion
+import com.example.driverattention.analysis.EyeStateMethod
+import com.example.driverattention.detection.CnnEyeResult
+import com.example.driverattention.detection.EyePreprocessing
+import com.example.driverattention.detection.EyeStateClassifier
 import com.example.driverattention.data.AppSettings
 import com.example.driverattention.data.MetricsCsvLogger
 import com.example.driverattention.data.SessionRepository
@@ -39,6 +47,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 
 /** Uygulamanın çalışma modu */
@@ -72,6 +81,13 @@ data class MonitorUiState(
     val speed: SpeedReading = SpeedReading.NONE, // Faz 8: anlık hız ve kaynağı
     val speedRules: SpeedRules = SpeedRules.UNKNOWN,
     val locationPermission: Boolean = false,
+    // Faz 9: CNN göz modeli
+    val cnnAccelerator: String = "-",          // "GPU" / "CPU" / "yok" (model yüklenemedi)
+    val cnn: CnnEyeResult? = null,             // son karenin CNN sonucu
+    val eyeDecisions: EyeStateDecisions? = null,
+    val eyeMethod: EyeStateMethod = EyeStateMethod.HYBRID,
+    val eyeCrops: Pair<Bitmap, Bitmap>? = null, // debug: modele giren 64×64 göz görüntüleri (sol, sağ)
+    val groundTruthClosed: Boolean = false,    // etiketleme butonu basılı mı
     val csvRecording: Boolean = false,
     val error: String? = null,
 )
@@ -122,6 +138,15 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var lowLightEnabled = true
     @Volatile private var lastFrameInfo = FrameInfo(0f, false, 0)
 
+    // ---- Faz 9: CNN göz modeli ----
+    // Kareler (iyileştirme öncesi) zaman damgasıyla saklanır; landmark'lar gelince göz buradan kırpılır
+    private val frameStore = FrameStore()
+    // LiteRT yorumlayıcısı (özellikle GPU delegate) tek thread'de oluşturulup kullanılmalı
+    private val cnnExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    @Volatile private var eyeClassifier: EyeStateClassifier? = null
+    // Etiketleme modu: "Gözlerim kapalı" butonu basılıyken true → CSV ground_truth = 1
+    @Volatile private var groundTruthClosed = false
+
     init {
         // Model, kareleri işleyecek aynı thread'de yüklenir (GPU delegate gereksinimi)
         analysisExecutor.execute {
@@ -130,6 +155,12 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 onResult = ::onFaceResult,
                 onError = { msg -> _uiState.update { it.copy(error = msg) } },
             ).also { h -> _uiState.update { it.copy(delegate = h.activeDelegate) } }
+        }
+
+        // CNN göz modeli kendi thread'inde yüklenir; yüklenemezse uygulama EAR ile çalışır
+        cnnExecutor.execute {
+            eyeClassifier = EyeStateClassifier.create(getApplication())
+            _uiState.update { it.copy(cnnAccelerator = eyeClassifier?.acceleratorName ?: "yok") }
         }
 
         // Ayarlar değiştikçe (Ayarlar ekranı) eşikleri ve uyarı seçeneklerini uygula
@@ -141,6 +172,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     /** CameraX'e verilecek analizör: her kareyi MediaPipe'a yollar */
     val frameAnalyzer = FrameAnalyzer(
         isLowLightEnabled = { lowLightEnabled },
+        frameStore = frameStore,
     ) { bitmap, frameTimeMs, info ->
         lastFrameInfo = info
         helper?.detectAsync(bitmap, frameTimeMs)
@@ -158,6 +190,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 showOverlay = newSettings.showOverlay,
                 debugMode = newSettings.debugMode,
+                eyeMethod = newSettings.eyeStateMethod,
                 earThreshold = engine.config.earThreshold,
             )
         }
@@ -180,7 +213,28 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
         measureFps()
 
+        // ---- Faz 9: CNN göz modeli (yüz varsa, her modda: debug görüntüsü kalibrasyonda da görünsün) ----
+        val cnnRun = if (frame.hasFace) runEyeCnn(frame) else null
+        val cnn = cnnRun?.result
+
         synchronized(lock) {
+            // Üç yöntemin kararı (her zaman hesaplanır, CSV'ye üçü de yazılır):
+            //  - motor için yumuşatılmış EAR, kırpma süresi için ham EAR (Faz 7 ile aynı mantık)
+            val cnnThreshold = eyeClassifier?.threshold ?: 0.5f
+            val decisions = metrics?.let {
+                EyeStateFusion.decide(it.ear, engine.config.earThreshold, cnn?.closedProb, cnnThreshold)
+            }
+            val rawDecisions = metrics?.let {
+                EyeStateFusion.decide(it.rawEar, engine.config.earThreshold, cnn?.closedProb, cnnThreshold)
+            }
+            val method = settings.eyeStateMethod
+            _uiState.update {
+                it.copy(
+                    cnn = cnn,
+                    eyeDecisions = decisions,
+                    eyeCrops = if (settings.debugMode) cnnRun?.crops else null,
+                )
+            }
             when (mode) {
                 MonitorMode.CALIBRATING -> processCalibration(frame.timestampMs, metrics)
                 MonitorMode.MONITORING -> {
@@ -192,7 +246,10 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     val speedRules = SpeedPolicy.rulesFor(speed.kmh)
 
-                    val output = engine.update(frame.timestampMs, metrics, speedRules)
+                    val output = engine.update(
+                        frame.timestampMs, metrics, speedRules,
+                        eyesClosed = decisions?.closed(method), // seçili yöntem: EAR / CNN / hibrit
+                    )
                     if (output.newAlerts.isNotEmpty()) {
                         alertManager.onAlerts(output.newAlerts, louder = speedRules.louderAlarm)
                         sessionRepository.recordAlerts(output.newAlerts)
@@ -202,7 +259,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                     // Kırpma süresi için yumuşatılmamış EAR kullanılır (bkz. FaceMetrics.rawEar)
                     val fatigue = fatigueCalculator.update(
                         timestampMs = frame.timestampMs,
-                        eyesClosed = metrics?.let { it.rawEar < engine.config.earThreshold },
+                        eyesClosed = rawDecisions?.closed(method),
                         perclos = output.status.perclos,
                         // Araç dururken esneme uyarılmaz ama skora yine sayılır ("kaydedilir")
                         yawnActive = AlertType.YAWN in output.status.detectedConditions,
@@ -221,6 +278,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                         frame.timestampMs, metrics, output.status, lastFps, frame.processingTimeMs,
                         info.brightness, info.enhanced, fatigue.score,
                         speed.kmh, speed.source.csvName,
+                        method.name, decisions, cnn?.inferenceMs, groundTruthClosed,
                     )
                     _uiState.update {
                         it.copy(status = output.status, fatigue = fatigue, speed = speed, speedRules = speedRules)
@@ -241,6 +299,56 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 preprocessMs = lastFrameInfo.preprocessMs,
             )
         }
+    }
+
+    /** CNN çalıştırmasının sonucu + debug için modele giren göz görüntüleri */
+    private class CnnRun(val result: CnnEyeResult, val crops: Pair<Bitmap, Bitmap>?)
+
+    /**
+     * Bu karenin iki gözünü kırpar, ön işler ve CNN'e verir.
+     * Kırpma, landmark'larla AYNI zaman damgalı kareden yapılır (FrameStore).
+     */
+    private fun runEyeCnn(frame: FaceFrame): CnnRun? {
+        val classifier = eyeClassifier ?: return null
+        val inputs = frameStore.withFrame(frame.timestampMs) { pixels, w, h ->
+            fun eyeInput(indices: IntArray): FloatArray? {
+                // Landmark'lar aynalı karede; aynalanmamış görüntünün koordinatlarına çevir
+                val points = indices.map { i ->
+                    val lm = frame.landmarks[i]
+                    EyePreprocessing.toUnmirroredPixel(lm.x(), lm.y(), w, h, sourceMirrored = true)
+                }
+                val box = EyePreprocessing.eyeBox(points, w, h) ?: return null
+                return EyePreprocessing.preprocess(pixels, w, box, sourceMirrored = true)
+            }
+            val left = eyeInput(EyePreprocessing.LEFT_EYE_BOX)
+            val right = eyeInput(EyePreprocessing.RIGHT_EYE_BOX)
+            if (left != null && right != null) left to right else null
+        } ?: return null
+
+        val result = try {
+            cnnExecutor.submit<CnnEyeResult> { classifier.classify(inputs.first, inputs.second) }
+                .get(CNN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            return null // zaman aşımı / hata: bu karede CNN yok, EAR'a düşülür
+        }
+        val crops = if (settings.debugMode) inputs.first.toGrayBitmap() to inputs.second.toGrayBitmap() else null
+        return CnnRun(result, crops)
+    }
+
+    /** Modelin gördüğü 64×64 girdiyi (0..1) ekranda gösterilecek gri bitmap'e çevirir */
+    private fun FloatArray.toGrayBitmap(): Bitmap {
+        val size = EyePreprocessing.INPUT_SIZE
+        val colors = IntArray(size * size) { i ->
+            val v = (this[i] * 255f).toInt().coerceIn(0, 255)
+            (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        return Bitmap.createBitmap(colors, size, size, Bitmap.Config.ARGB_8888)
+    }
+
+    /** Etiketleme modu: "Gözlerim kapalı" butonu basılı / bırakıldı */
+    fun setGroundTruthClosed(closed: Boolean) {
+        groundTruthClosed = closed
+        _uiState.update { it.copy(groundTruthClosed = closed) }
     }
 
     private fun measureFps() {
@@ -383,10 +491,16 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
             helper = null
         }
         analysisExecutor.shutdown()
+        cnnExecutor.execute {
+            eyeClassifier?.close()
+            eyeClassifier = null
+        }
+        cnnExecutor.shutdown()
     }
 
     companion object {
         private const val COUNTDOWN_MS = 3_000L
         private const val MEASURE_MS = 5_000L
+        private const val CNN_TIMEOUT_MS = 200L
     }
 }

@@ -27,6 +27,8 @@ data class FrameInfo(
  */
 class FrameAnalyzer(
     private val isLowLightEnabled: () -> Boolean,
+    // Faz 9: CNN göz kırpması için karelerin iyileştirme ÖNCESİ pikselleri burada saklanır
+    private val frameStore: FrameStore? = null,
     private val onFrame: (bitmap: Bitmap, frameTimeMs: Long, info: FrameInfo) -> Unit,
 ) : ImageAnalysis.Analyzer {
 
@@ -52,6 +54,7 @@ class FrameAnalyzer(
         if (pixelBuffer.size != w * h) pixelBuffer = IntArray(w * h)
         upright.getPixels(pixelBuffer, 0, w, 0, 0, w, h)
         val brightness = enhancer.meanBrightness(pixelBuffer)
+        frameStore?.put(frameTimeMs, pixelBuffer, w, h) // iyileştirmeden önce, aynı zaman damgasıyla
 
         val shouldEnhance = isLowLightEnabled() && enhancer.isDark(brightness)
         val output = if (shouldEnhance) {

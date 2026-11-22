@@ -171,6 +171,15 @@ private fun MonitorContent(viewModel: MonitorViewModel) {
                 Text("FPS      : %.1f".format(state.fps), style = infoStyle)
                 Text("İşlem    : ${state.processingTimeMs} ms", style = infoStyle)
                 Text("İşlemci  : ${state.delegate}", style = infoStyle)
+                // Faz 9: CNN göz modeli — modele giren 64×64 göz görüntüleri (doğru kırpılıyor mu?)
+                EyeCnnDebug(
+                    crops = state.eyeCrops,
+                    cnn = state.cnn,
+                    decisions = state.eyeDecisions,
+                    method = state.eyeMethod,
+                    accelerator = state.cnnAccelerator,
+                    style = infoStyle,
+                )
                 if (face != null) {
                     Text("Çözünürlük: ${face.imageWidth}x${face.imageHeight}", style = infoStyle)
                 }
@@ -263,6 +272,13 @@ private fun MonitorContent(viewModel: MonitorViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             state.status?.let { AlertBanner(it) }
+            // Faz 9 etiketleme modu (debug): basılı tutulduğu sürece CSV'de ground_truth = 1
+            if (state.debugMode && state.mode == MonitorMode.MONITORING) {
+                GroundTruthButton(
+                    pressed = state.groundTruthClosed,
+                    onPressedChange = viewModel::setGroundTruthClosed,
+                )
+            }
             // Çok yorgun (80+): yakındaki mola yerlerini haritada aç
             if (state.fatigue?.level == FatigueLevel.VERY_TIRED) {
                 RestStopButtons()

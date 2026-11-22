@@ -31,7 +31,7 @@ android {
     }
     // .task model dosyası APK içinde sıkıştırılmasın (MediaPipe doğrudan okuyabilsin)
     androidResources {
-        noCompress += "task"
+        noCompress += listOf("task", "tflite")
     }
 }
 
@@ -78,6 +78,10 @@ dependencies {
 
     // GPS hızı (Faz 8): Google Play Services birleşik konum sağlayıcısı
     implementation(libs.play.services.location)
+
+    // Faz 9: CNN göz durumu modeli (LiteRT = TensorFlow Lite'ın yeni adı) + GPU hızlandırıcı
+    implementation(libs.litert)
+    implementation(libs.litert.gpu)
 
     // analysis/ paketindeki saf Kotlin sınıfları için birim testleri
     testImplementation(libs.junit)

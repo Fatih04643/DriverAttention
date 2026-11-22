@@ -1,0 +1,46 @@
+{
+  "model_file": "eye_state.tflite",
+  "input": {
+    "shape": [
+      1,
+      64,
+      64,
+      1
+    ],
+    "dtype": "float32",
+    "color": "grayscale (tek kanal)",
+    "normalization": "piksel / 255.0  → [0, 1]",
+    "grayscale_formula": "0.299*R + 0.587*G + 0.114*B"
+  },
+  "output": {
+    "shape": [
+      1,
+      1
+    ],
+    "meaning": "gözün KAPALI olma olasılığı (0-1)"
+  },
+  "threshold": 0.45,
+  "preprocessing_on_device": [
+    "MediaPipe göz landmark'larından gözü çevreleyen kutuyu bul (sol göz: 33,133,159,145 / sağ göz: 362,263,386,374)",
+    "Kutuyu kare yap ve her yöne göz genişliğinin ~%30'u kadar pay ekle",
+    "Ön kamera aynalıysa kırpmayı aynalanmamış görüntüden yap",
+    "Gri tonlamaya çevir, 64x64'e yeniden boyutlandır, /255 ile normalize et",
+    "Her göz için ayrı çalıştır; iki olasılığın ortalamasını al"
+  ],
+  "label_convention": {
+    "1": "kapalı",
+    "0": "açık"
+  },
+  "dataset": "MRL Eye Dataset (kişi bazlı ayrım)",
+  "test_metrics": {
+    "accuracy": 0.9889,
+    "roc_auc": 0.9995,
+    "precision_closed": 0.9835,
+    "recall_closed": 0.9941,
+    "f1_closed": 0.9888
+  },
+  "model_size_kb": 585.5,
+  "colab_cpu_latency_ms": 4.86,
+  "epochs_trained": 13,
+  "train_minutes": 7.6
+}

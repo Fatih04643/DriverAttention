@@ -65,11 +65,14 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
      * @param timestampMs Karenin zamanı (ms)
      * @param metrics     Yüz metrikleri; yüz bulunamadıysa null
      * @param speedRules  Araç hızına göre kurallar (bkz. SpeedPolicy)
+     * @param eyesClosed  Seçili yöntemin (EAR / CNN / hibrit, Faz 9) göz kapalı kararı;
+     *                    null ise EAR < eşik kullanılır (Faz 4 davranışı)
      */
     fun update(
         timestampMs: Long,
         metrics: FaceMetrics?,
         speedRules: SpeedRules = SpeedRules.UNKNOWN,
+        eyesClosed: Boolean? = null,
     ): EngineOutput {
         val t = timestampMs
         val active = mutableSetOf<AlertType>()
@@ -93,9 +96,9 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
             noFaceSince = null
 
             // ---- 1) Mikro uyku: gözler kesintisiz kapalı mı? ----
-            val eyesClosed = metrics.ear < config.earThreshold
-            perclosTracker.add(t, eyesClosed)
-            if (eyesClosed) {
+            val eyesClosedNow = eyesClosed ?: (metrics.ear < config.earThreshold)
+            perclosTracker.add(t, eyesClosedNow)
+            if (eyesClosedNow) {
                 if (eyesClosedSince == null) eyesClosedSince = t
                 eyesClosedMs = t - eyesClosedSince!!
                 if (eyesClosedMs >= config.microSleepMs) active += AlertType.MICROSLEEP
