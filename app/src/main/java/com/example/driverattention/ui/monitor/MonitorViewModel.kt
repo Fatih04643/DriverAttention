@@ -63,8 +63,8 @@ sealed interface CalibrationStep {
 
 /** Monitor ekranının tüm durumu (UI bunu gözlemler) */
 data class MonitorUiState(
-    val mode: MonitorMode = MonitorMode.CALIBRATING,
-    val calibrationStep: CalibrationStep? = CalibrationStep.Countdown(3),
+    val mode: MonitorMode = MonitorMode.STOPPED,     // açılışta bekleme: Kalibre et / Başlat kullanıcıda
+    val calibrationStep: CalibrationStep? = null,
     val calibration: CalibrationResult? = null, // null = varsayılan eşik kullanılıyor
     val earThreshold: Float = DetectionConfig.DEFAULT_EAR_THRESHOLD,
     val status: DriverStatus? = null,           // sadece izleme sırasında dolu
@@ -104,7 +104,10 @@ data class MonitorUiState(
 /**
  * Monitor ekranının ViewModel'i (MVVM).
  *
- * Akış:  Kalibrasyon (3 sn geri sayım + 5 sn ölçüm) → İzleme → (Durdur / Başlat)
+ * Akış (kullanıcı yönetir, hiçbir şey kendiliğinden başlamaz):
+ *   "Kalibre et" → kalibrasyon (3 sn geri sayım + 5 sn ölçüm) → bekleme
+ *   "Başlat"     → izleme (son kalibrasyonla; hiç yapılmadıysa varsayılan eşikle)
+ *   "Sürüşü bitir" → bekleme
  *
  * Her kare için: landmark → metrikler (EAR/MAR/poz) → [kalibrasyon örneği | karar motoru]
  * → uyarılar (AlertManager + veritabanı) → StateFlow ile arayüze.
@@ -132,7 +135,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
     // Kare thread'i ile ana thread (buton tıklamaları) aynı alanlara eriştiği için kilit
     private val lock = Any()
-    private var mode = MonitorMode.CALIBRATING
+    private var mode = MonitorMode.STOPPED
     private var settings = AppSettings()
     private var calibration: CalibrationResult? = null
     private var calibrationStartMs: Long? = null   // ilk karede belirlenir
@@ -436,7 +439,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
             else -> when (val outcome = Calibrator.compute(calibrationSamples, settings.earCalibrationFactor)) {
                 is CalibrationOutcome.Success -> {
                     Log.i("Calibration", "Başarılı: ${outcome.result}")
-                    beginMonitoring(outcome.result)
+                    finishCalibration(outcome.result)
                 }
                 is CalibrationOutcome.Failure -> {
                     calibrationFailed = true
@@ -516,7 +519,29 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Kalibrasyonu atla: varsayılan eşik (ayarlardaki EAR eşiği, açı referansı 0°) */
     fun skipCalibration() = synchronized(lock) {
-        beginMonitoring(newCalibration = null)
+        finishCalibration(newCalibration = null)
+    }
+
+    /**
+     * Kalibrasyon bitti (ya da atlandı): sonucu sakla, eşikleri güncelle ve beklemeye dön.
+     * İzleme kullanıcı "Başlat"a basınca başlar. (lock içinde çağrılmalı)
+     */
+    private fun finishCalibration(newCalibration: CalibrationResult?) {
+        calibration = newCalibration
+        engine.config = settings.toDetectionConfig(newCalibration)
+        mode = MonitorMode.STOPPED
+        _uiState.update {
+            it.copy(
+                mode = mode,
+                calibrationStep = null,
+                calibration = newCalibration,
+                earThreshold = engine.config.earThreshold,
+                distractionMs = engine.config.distractionMs,
+                microSleepMs = engine.config.microSleepMs,
+                marThreshold = engine.config.marThreshold,
+                perclosThreshold = engine.config.perclosThreshold,
+            )
+        }
     }
 
     /** "Başlat": son kalibrasyonla yeni oturum */

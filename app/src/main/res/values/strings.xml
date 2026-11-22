@@ -20,6 +20,7 @@
 
     <!-- Durum kartı -->
     <string name="status_ready_title">Hazır</string>
+    <string name="status_ready_desc_uncalibrated">Daha doğru sonuç için önce Kalibre et\'e, sonra Başlat\'a dokunun.</string>
     <string name="status_ready_desc">Sürüşe başlamak için Başlat\'a dokunun.</string>
     <string name="status_calibrating_title">Kalibre ediliyor</string>
     <string name="status_calibrating_desc">Yola bakar gibi düz ileri bakın.</string>

@@ -282,8 +282,10 @@ internal fun statusContent(state: MonitorUiState): StatusContent {
     }
     val status = state.status
     if (state.mode != MonitorMode.MONITORING || status == null) {
+        // Kalibrasyon yapılmadıysa önce onu öner (kişiye özel eşik daha doğru sonuç verir)
+        val desc = if (state.calibration == null) R.string.status_ready_desc_uncalibrated else R.string.status_ready_desc
         return StatusContent(
-            stringResource(R.string.status_ready_title), stringResource(R.string.status_ready_desc),
+            stringResource(R.string.status_ready_title), stringResource(desc),
             AppColors.neutral, StatusIcon.EYE,
         )
     }

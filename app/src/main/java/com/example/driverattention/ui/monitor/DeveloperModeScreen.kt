@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -51,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.driverattention.R
 import com.example.driverattention.analysis.EyeStateMethod
 import com.example.driverattention.analysis.FatigueScore
@@ -321,8 +323,9 @@ private fun MetricGrid(state: MonitorUiState) {
         Triple("MAR", m?.let { "%.2f".format(it.mar) }, stringResource(R.string.dev_threshold, "%.2f".format(state.marThreshold))),
         Triple(
             "PERCLOS",
-            state.status?.let { "%.0f%%".format(it.perclos * 100) },
-            stringResource(R.string.dev_threshold, "%.0f%%".format(state.perclosThreshold * 100)),
+            // Türkçede yüzde işareti sayıdan önce: %15
+            state.status?.let { "%%%.0f".format(it.perclos * 100) },
+            stringResource(R.string.dev_threshold, "%%%.0f".format(state.perclosThreshold * 100)),
         ),
         Triple("Yaw", pose?.let { "%+.0f°".format(it.yaw) }, stringResource(R.string.dev_diff, pose?.let { "%+.0f°".format(it.yaw - refYaw) } ?: "—")),
         Triple("Pitch", pose?.let { "%+.0f°".format(it.pitch) }, stringResource(R.string.dev_diff, pose?.let { "%+.0f°".format(it.pitch - refPitch) } ?: "—")),
@@ -330,15 +333,20 @@ private fun MetricGrid(state: MonitorUiState) {
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { (label, value, sub) -> MetricTile(label, value ?: "—", sub, Modifier.weight(1f)) }
+            // IntrinsicSize.Min + fillMaxHeight: satırdaki kutucuklar eşit yükseklikte
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (label, value, sub) ->
+                    // Hız bandı sayı değil kelime ("Bilinmiyor"): sığması için daha küçük yazı
+                    val small = (value?.length ?: 0) > 7
+                    MetricTile(label, value ?: "—", sub, Modifier.weight(1f).fillMaxHeight(), small)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MetricTile(label: String, value: String, sub: String, modifier: Modifier) {
+private fun MetricTile(label: String, value: String, sub: String, modifier: Modifier, smallValue: Boolean = false) {
     Column(
         modifier
             .clip(RoundedCornerShape(12.dp))
@@ -346,7 +354,11 @@ private fun MetricTile(label: String, value: String, sub: String, modifier: Modi
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Text(label, style = AppType.labelSmall, color = AppColors.textMuted, maxLines = 1)
-        Text(value, style = AppType.mono, color = AppColors.text, maxLines = 1)
+        Text(
+            value,
+            style = if (smallValue) AppType.mono.copy(fontSize = 13.sp, lineHeight = 22.sp) else AppType.mono,
+            color = AppColors.text, maxLines = 1,
+        )
         Text(sub, style = AppType.monoSmall.copy(fontSize = AppType.monoSmall.fontSize * 0.9f), color = AppColors.textMuted, maxLines = 1)
     }
 }
