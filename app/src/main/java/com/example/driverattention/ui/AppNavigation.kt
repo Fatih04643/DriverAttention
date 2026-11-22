@@ -4,10 +4,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Settings
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.driverattention.R
+import com.example.driverattention.ui.theme.AppColors
+import com.example.driverattention.ui.theme.AppIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -41,12 +47,13 @@ private object Routes {
     fun session(id: Long) = "history/$id"
 }
 
-private data class BottomTab(val route: String, val label: String, val icon: ImageVector)
+private data class BottomTab(val route: String, @param:StringRes val label: Int, val icon: ImageVector)
 
+// Faz 10: göz / geçmiş (saat) / kaydırıcı ikonları
 private val tabs = listOf(
-    BottomTab(Routes.MONITOR, "İzleme", Icons.Filled.Home),
-    @Suppress("DEPRECATION") BottomTab(Routes.HISTORY, "Geçmiş", Icons.Filled.List),
-    BottomTab(Routes.SETTINGS, "Ayarlar", Icons.Filled.Settings),
+    BottomTab(Routes.MONITOR, R.string.tab_monitor, AppIcons.Eye),
+    BottomTab(Routes.HISTORY, R.string.tab_history, AppIcons.History),
+    BottomTab(Routes.SETTINGS, R.string.tab_settings, AppIcons.Sliders),
 )
 
 /**
@@ -71,9 +78,12 @@ fun AppNavigation() {
     Scaffold(
         // Kenar boşluklarını her ekran kendisi yönetir (izleme ekranı tam ekran kamera)
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = AppColors.bg,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                // Zemin navBar, üstte 1 dp ayırıcı çizgi; seçili sekme sadece vurgu rengiyle (arka hap yok)
+                HorizontalDivider(thickness = 1.dp, color = AppColors.surface2)
+                NavigationBar(containerColor = AppColors.navBar, tonalElevation = 0.dp) {
                     tabs.forEach { tab ->
                         val selected = currentRoute == tab.route ||
                             (tab.route == Routes.HISTORY && currentRoute == Routes.SESSION)
@@ -87,8 +97,15 @@ fun AppNavigation() {
                                     restoreState = true
                                 }
                             },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
+                            icon = { Icon(tab.icon, contentDescription = stringResource(tab.label)) },
+                            label = { Text(stringResource(tab.label)) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = AppColors.accent,
+                                selectedTextColor = AppColors.accent,
+                                unselectedIconColor = AppColors.textMuted,
+                                unselectedTextColor = AppColors.textMuted,
+                                indicatorColor = Color.Transparent,
+                            ),
                         )
                     }
                 }
@@ -98,7 +115,8 @@ fun AppNavigation() {
         NavHost(
             navController = navController,
             startDestination = Routes.MONITOR,
-            modifier = Modifier.padding(padding),
+            // consumeWindowInsets: alt menü görünürken ekranlar sistem çubuğu boşluğunu ikinci kez eklemesin
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
             composable(Routes.MONITOR) { MonitorScreen(monitorViewModel) }
             composable(Routes.HISTORY) {

@@ -3,11 +3,11 @@ package com.example.driverattention.analysis
 /** Araç hızına göre sürüş durumu */
 enum class SpeedBand {
     UNKNOWN,  // GPS yok / izin yok / sinyal kayıp → Faz 4 davranışı
-    STOPPED,  // < 5 km/s  (kırmızı ışık, park)
-    SLOW,     // 5–30 km/s
-    MEDIUM,   // 30–70 km/s
-    FAST,     // 70–100 km/s
-    HIGHWAY,  // > 100 km/s
+    STOPPED,  // < 5 km/sa  (kırmızı ışık, park)
+    SLOW,     // 5–30 km/sa
+    MEDIUM,   // 30–70 km/sa
+    FAST,     // 70–100 km/sa
+    HIGHWAY,  // > 100 km/sa
 }
 
 /**
@@ -37,13 +37,13 @@ data class SpeedRules(
 /**
  * Hıza duyarlı uyarı politikası (CLAUDE.md Faz 8 tablosu).
  *
- * Fikir: Aynı davranışın tehlikesi hıza bağlıdır. 120 km/s'te 1 sn yola bakmamak ~33 m'yi
+ * Fikir: Aynı davranışın tehlikesi hıza bağlıdır. 120 km/sa'te 1 sn yola bakmamak ~33 m'yi
  * kör geçmek demektir; kırmızı ışıkta 5 sn telefona bakmak ise tehlikeli değildir. Bu yüzden:
  *  - Araç dururken gereksiz alarm çalınmaz (sürücü alarmlardan bıkıp uygulamayı kapatmasın).
  *  - Hız arttıkça dikkat dağınıklığına tanınan süre kısalır.
  *
  * Aralık sınırları: alt sınır dahil, üst sınır hariç — [5, 30), [30, 70), [70, 100];
- * tablo "> 100" dediği için tam 100 km/s 70–100 bandında kalır.
+ * tablo "> 100" dediği için tam 100 km/sa 70–100 bandında kalır.
  */
 object SpeedPolicy {
     const val STOPPED_BELOW_KMH = 5f
@@ -78,7 +78,7 @@ object SpeedPolicy {
  * GPS hız ölçümlerini yumuşatır: son 3 ölçümün MEDYANI.
  *
  * Neden ortalama değil de medyan? GPS bazen tek bir ölçümde saçma bir sıçrama verir
- * (ör. 40, 41, 95 km/s). Ortalama bu sıçramadan etkilenir (59), medyan etkilenmez (41).
+ * (ör. 40, 41, 95 km/sa). Ortalama bu sıçramadan etkilenir (59), medyan etkilenmez (41).
  *
  * Ölçümler [staleAfterMs] (5 sn) içinde gelmezse (tünel, kapalı otopark, GPS kapandı) hız
  * "bilinmiyor" sayılır; eski bir hıza güvenmek, araç durmuşken "sürüşte" sanmaya yol açar.
@@ -87,7 +87,7 @@ class SpeedTracker(
     private val windowSize: Int = 3,
     private val staleAfterMs: Long = 5_000,
 ) {
-    private val samples = ArrayDeque<Pair<Long, Float>>() // (zaman, km/s)
+    private val samples = ArrayDeque<Pair<Long, Float>>() // (zaman, km/sa)
 
     fun add(timestampMs: Long, speedKmh: Float) {
         if (speedKmh.isNaN() || speedKmh < 0f) return

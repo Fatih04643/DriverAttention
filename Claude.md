@@ -151,19 +151,19 @@ Seviyeler:
 
 Araç dururken (kırmızı ışık, park) gereksiz alarm çalmasın; hız arttıkça dikkat dağınıklığı toleransı azalsın.
 
-- `ACCESS_FINE_LOCATION` izni; `FusedLocationProviderClient`, 1 sn aralık. Hız `Location.speed` (m/s → km/s), son 3 ölçümün medyanı. GPS yok/izin yoksa: hız bilinmiyor → mevcut (Faz 4) davranış.
+- `ACCESS_FINE_LOCATION` izni; `FusedLocationProviderClient`, 1 sn aralık. Hız `Location.speed` (m/s → km/sa), son 3 ölçümün medyanı. GPS yok/izin yoksa: hız bilinmiyor → mevcut (Faz 4) davranış.
 - `analysis/SpeedPolicy.kt` (saf Kotlin, birim testli):
 
 | Hız | Dikkat dağınıklığı süresi | Mikro uyku | Diğer |
 |---|---|---|---|
-| < 5 km/s (duruyor) | uyarı yok | sadece görsel uyarı | esneme/PERCLOS kaydedilir, uyarı yok |
-| 5–30 km/s | 3.0 sn | normal | normal |
-| 30–70 km/s | 2.0 sn | normal | normal |
-| 70–100 km/s | 1.5 sn | normal | normal |
-| > 100 km/s | 1.0 sn | normal + daha yüksek ses | normal |
+| < 5 km/sa (duruyor) | uyarı yok | sadece görsel uyarı | esneme/PERCLOS kaydedilir, uyarı yok |
+| 5–30 km/sa | 3.0 sn | normal | normal |
+| 30–70 km/sa | 2.0 sn | normal | normal |
+| 70–100 km/sa | 1.5 sn | normal | normal |
+| > 100 km/sa | 1.0 sn | normal + daha yüksek ses | normal |
 
 - Monitor ekranında anlık hız ve "Duruyor / Sürüşte" rozeti.
-- **Simülasyon modu (zorunlu):** Settings → Debug'da "Hızı simüle et" anahtarı + 0–150 km/s kaydırıcı. Geliştirici araç kullanırken test yapmamalı; tüm testler simüle hızla masa başında yapılabilmeli. Simülasyon açıkken ekranda belirgin "SİMÜLASYON" etiketi.
+- **Simülasyon modu (zorunlu):** Settings → Debug'da "Hızı simüle et" anahtarı + 0–150 km/sa kaydırıcı. Geliştirici araç kullanırken test yapmamalı; tüm testler simüle hızla masa başında yapılabilmeli. Simülasyon açıkken ekranda belirgin "SİMÜLASYON" etiketi.
 - CSV'ye `speed_kmh` ve `speed_source` (gps/sim/none) sütunları ekle.
 
 ## Faz 9 — CNN Göz Durumu Modeli (TFLite)
@@ -182,3 +182,106 @@ Model Colab'da eğitildi (`goz_modeli_egitimi.ipynb`). `app/src/main/assets/` i�
 - Seçili yöntemden bağımsız olarak **her karede üç yöntemin de kararını hesapla ve CSV'ye yaz**: `ear_closed`, `cnn_prob`, `cnn_closed`, `hybrid_closed`, ayrıca `cnn_ms` (çıkarım süresi). Bu, raporda yöntem karşılaştırması için.
 - **Etiketleme modu (Debug):** Ekranda basılı tutulan bir "Gözlerim kapalı" butonu; basılıyken CSV'de `ground_truth=1`, değilken `0`. Böylece geliştirici kendi yüzüyle etiketli test verisi toplayıp üç yöntemin doğruluğunu karşılaştırabilir.
 - Debug ekranında: CNN çıkarım süresi (ms), toplam FPS (CNN eklenince FPS düşüşünü raporda göstermek için).
+
+---
+
+## Faz 10 — Arayüz Yenileme ("Gece gösterge paneli")
+
+Faz 1–9'daki **işlevsellik değişmeyecek**; sadece görünüm ve ekran düzeni yenilenecek. Algoritmalara, eşiklere, Room şemasına ve CSV formatına dokunma.
+
+### Genel kurallar
+- Uygulama her zaman **koyu tema** (sistem temasından bağımsız). Material 3'ün varsayılan mor `dynamicColor`'ını kapat; aşağıdaki renkleri `ui/theme/` içinde tek bir yerde tanımla.
+- Yeşil / sarı / turuncu / kırmızı **sadece sürücü durumu ve yorgunluk seviyesi** için kullanılır. Etkileşimli öğeler (seçili sekme, link, vurgu) tek bir camgöbeği vurgu rengiyle.
+- Hız birimi her yerde **"km/sa"** (km/s yanlış; km/s = kilometre/saniye).
+- Ekranda İngilizce veya kısaltılmış metin kalmasın ("UNKNOWN" → "Bilinmiyor", "Dikkat dğ" → "Dikkat dağınıklığı" vb.). Tüm metinler `strings.xml`'de.
+- Dokunma hedefleri en az 48 dp. Hiçbir öğe başka bir öğenin üstüne binmesin.
+
+### Renkler
+| Ad | Hex | Kullanım |
+|---|---|---|
+| bg | `#0B0F14` | Ekran zemini |
+| surface | `#131A23` | Kartlar |
+| surface2 | `#1B2430` | Kart içi kutucuklar, ikincil buton, kamera arka planı |
+| border | `#263142` | Kart kenarlığı (1 dp) |
+| navBar | `#0F141B` | Alt menü zemini |
+| text | `#E8EDF3` | Ana metin |
+| textMuted | `#93A1B2` | Etiketler, ikincil metin |
+| accent | `#38BDF8` | Seçili sekme, linkler, geliştirici paneli vurguları |
+| ok | `#34D399` (metin `#6EE7B7`, zemin `#10251D`) | Dikkatli / Dinç |
+| mild | `#FACC15` (metin `#FDE68A`, zemin `#2A2410`) | Hafif yorgun (30–59) |
+| warn | `#FB923C` (metin `#FDBA74`, zemin `#2B1A0E`) | Yorgun (60–79), UYARI seviyesi |
+| critical | `#DC2626` (açık `#EF4444`, metin `#FCA5A5`, zemin `#1A0709`) | Çok yorgun (80+), KRİTİK |
+
+### Yazı tipleri
+- **Inter** (metinler) ve **Space Grotesk** (büyük sayılar: süre, hız, yorgunluk skoru). Geliştirici panelindeki sayılar için **JetBrains Mono**.
+- Fontları `res/font/` içine TTF olarak göm (internetsiz çalışmalı). Hepsi Google Fonts'tan ücretsiz (OFL lisans).
+- Sayılarda `fontFeatureSettings = "tnum"` (rakamlar zıplamasın).
+- Boyutlar: ekran başlığı 28 sp bold; durum başlığı 22 sp bold; büyük sayılar 30–44 sp; gövde 14–16 sp; etiket 12–13 sp.
+
+### Şekiller
+Kart köşe yarıçapı 20 dp, kutucuk 12 dp, buton 16 dp, rozet/hap (pill) tam yuvarlak. Kart iç boşluğu 14–18 dp, ekran kenar boşluğu 18 dp, öğeler arası 10–14 dp.
+
+### Alt menü
+3 sekme: **İzleme** (göz ikonu), **Geçmiş** (saat/geri ikonu), **Ayarlar** (kaydırıcı ikonu). Seçili sekme `accent` renkli ikon + yazı; arka plan hapı yok. Zemin `navBar`, üstte 1 dp `surface2` çizgi. Kritik uyarı ekranında alt menü gizlenir.
+
+### Ekran 1 — İzleme / Sürüş modu (debug kapalı, varsayılan)
+Yukarıdan aşağı:
+1. **Üst satır:** solda "Sürüş süresi" etiketi + altında `00:12:48` (Space Grotesk 22 sp). Sağda durum hapı: nokta + "İzleniyor" (ok renkleri) / "Durduruldu" (gri) / "Kalibre ediliyor" (accent).
+2. **Kamera önizlemesi:** ~300 dp yükseklik, 24 dp köşe, kırpılmış (tam ekran değil). Yüz algılanınca yüzün etrafında 4 köşe çerçevesi (ok renginde; uyarıda warn/critical). Sol altta yarı saydam haplar: "Yüz algılandı" / "Yüz bulunamadı", "Gözler açık" / "Gözler kapalı". Landmark noktaları bu modda gösterilmez.
+3. **Durum kartı:** solda 48 dp daire içinde ikon (✓ / ! / göz), sağda büyük başlık + açıklama:
+   - Normal: "Dikkatli" — "Yola odaklısınız. İyi yolculuklar."
+   - Dikkat dağınıklığı: "Yola bakın" — "Başınız 2 saniyedir yola dönük değil." (warn renkleri)
+   - Esneme/PERCLOS: "Yorgunluk belirtisi" — "Mola vermeyi düşünün." (warn)
+   - Yüz yok: "Yüz bulunamadı" — "Telefonu yüzünüzü görecek şekilde yerleştirin." (gri)
+4. **İki kutucuk yan yana (grid 2 sütun):**
+   - **Yorgunluk:** yarım daire yay (ibre YOK). Yay kalınlığı 14 dp, arka plan `border`, dolu kısım seviye renginde. Sayı yayın **altında ortada** (Space Grotesk 30 sp), altında seviye adı (Dinç / Hafif yorgun / Yorgun / Çok yorgun) seviye renginde. Sayı yayın çizgisiyle asla kesişmesin.
+   - **Hız:** "Hız" etiketi, büyük sayı (44 sp) + "km/sa", altta konum ikonu + "GPS · Sürüşte" / "GPS · Duruyor" / "GPS bekleniyor" / "Simülasyon" (simülasyonda accent değil warn renkli "SİMÜLASYON" hapı).
+5. **Butonlar:** "Başlat" (accent zemin, koyu metin) / çalışırken "Sürüşü bitir" (zemin `#2A1215`, kenarlık `#5B2328`, metin `#FCA5A5`) — tam genişlik; yanında 132 dp "Kalibre et" (surface2). **"Noktalar" butonu ana ekrandan kaldırılır** (Ayarlar'da zaten var).
+
+### Ekran 2 — Kritik uyarı (mikro uyku vb. KRİTİK seviyede)
+Normal ekranın üstüne tam ekran açılan katman; alt menü gizli.
+- Zemin `#1A0709`, ekran kenarında 6 dp `#DC2626` çerçeve (yanıp sönebilir, 1 Hz).
+- Üst satır: solda kırmızı hap "● KRİTİK" (beyaz metin), sağda hız (km/sa).
+- Küçük kamera önizlemesi (120×150 dp, kırmızı kenarlık) + yanında kart: "Gözler kapalı", büyük süre `2,9 sn` (canlı artar), dolan ilerleme çubuğu, altında "Sınır: 1,5 sn".
+- Ortada 112 dp kırmızı daire içinde kapalı göz ikonu (etrafında 2 halka, nabız animasyonu), altında **"UYANIN!"** (46 sp, extra bold, beyaz) ve "Gözleriniz kapalı. Hemen yola odaklanın."
+- Büyük beyaz buton **"Uyanığım"** (64 dp yükseklik, metin `#7F1D1D`) → alarmı susturur, katmanı kapatır (cooldown kuralları aynen geçerli).
+- En altta kart: "Bu sürüşte N. uyarı. Mola vermeniz önerilir." + "Mola yeri" linki (Faz 7'deki harita intent'i).
+- **Yorgunluk göstergesi bu katmanda gösterilmez** (KRİTİK ile "Dinç" çelişkisi olmasın).
+- Gözler açılınca katman 1 sn sonra kendiliğinden kapanır.
+
+### Ekran 3 — İzleme / Geliştirici modu (Ayarlar → Debug modu açık)
+- Kamera üstte ~262 dp, **tam genişlik**; landmark noktaları (ayar açıksa) accent renkte küçük noktalar.
+- Kameranın üstünde yarı saydam haplar: sol üst durum ("● Dikkatli") + "Yorgunluk 24"; sağ üst `24,6 FPS · GPU` (mono); sol alt "478 nokta · ışık 209".
+- Altında **aşağıdan açılan panel (bottom sheet)**, üst köşeleri 24 dp, `surface` zemin, tutma çubuğu. Panel küçültülebilir (sağ üstte ⌄ butonu); küçükken sadece başlık satırı görünür ve kamera büyür. Panel içeriği kaydırılabilir.
+  1. Başlık: "Geliştirici paneli" + kırmızı hap "● CSV kaydı" (kayıt açıkken).
+  2. İki kırpılmış göz görüntüsü (58 dp) + altlarında CNN olasılığı (Sol/Sağ); yanında "Göz kararı · CNN 4,8 ms" ve etiketler: "EAR açık/kapalı", "CNN açık/kapalı", "Hibrit: AÇIK/KAPALI" (aktif yöntem kenarlıklı; açık = ok renkleri, kapalı = critical renkleri).
+  3. 3 sütunlu kutucuklar: EAR (altında eşik), MAR (eşik), PERCLOS (eşik), Yaw (fark), Pitch (fark), Hız bandı (Türkçe: Bilinmiyor / Duruyor / 5–30 / 30–70 / 70–100 / 100+). Değerler JetBrains Mono 17 sp.
+  4. "Yorgunluk bileşenleri" + sağda "ham 24,0": her bileşen için satır (ad | ilerleme çubuğu accent | katkı "+8,8").
+  5. En altta tam genişlik **"Gözlerim kapalı — basılı tut (etiket)"** butonu (kesik çizgili accent kenarlık, zemin `#0E2230`). Basılıyken dolu accent zemin + "Etiketleniyor…".
+- Uyarılar geliştirici modunda da Ekran 2'deki tam ekran katmanla gösterilir; panelin üstüne binen banner kullanılmaz.
+
+### Ekran 4 — Geçmiş
+- Başlık "Sürüş Geçmişi" (28 sp bold).
+- **Özet kartı "Son 7 gün":** 3 sütun — sürüş sayısı, toplam süre ("4 dk 43 sn"), toplam uyarı. 10 sn altı oturumlar özete dahil edilmez.
+- **Oturum kartları** (en yeni üstte), tıklanınca oturum detayına gider:
+  - Solda 54 dp daire rozet: o oturumun **en yüksek yorgunluk skoru**, seviye renginde 3 dp halka + seviye zemini.
+  - Sağda: "Bugün, 18:34" / "Dün, 09:12" / "19 Kas, 17:28" (16 sp semibold) ve sağda süre (muted).
+  - Altında seviye renginde tek satır: "Hafif yorgun · 3 uyarı".
+  - Altında küçük gri etiketler (surface2 zemin): "Mikro uyku 3", "PERCLOS 2", "Dikkat 2", "Esneme 1", "Sık esneme 1" — sadece sıfır olmayanlar.
+  - Sağda › ok ikonu. Kart içinde başka renk kullanılmaz.
+- **10 sn'den kısa oturumlar varsayılan olarak gizli**; listenin altında "2 kısa test sürüşü gizlendi (10 sn altı)" + "Göster" linki (accent).
+- Oturum detayı ekranı (Faz 7'deki grafik) aynı renk sistemine uyarlanır.
+
+### Ekran 5 — Ayarlar
+Mevcut düzen korunur, sadece:
+- Renkler yeni temaya uyarlanır (mor yerine accent; anahtarlar ve kaydırıcılar accent).
+- Bölümler: **Uyarılar** (alarm, titreşim, sesli uyarı) → **Göz durumu yöntemi** (EAR/CNN/Hibrit seçici) → **Gelişmiş ayarlar** (varsayılan **kapalı**, açılır-kapanır başlık): kalibrasyon katsayısı, EAR eşiği, mikro uyku süresi, PERCLOS, MAR, dikkat dağınıklığı süresi → **Geliştirici** (düşük ışık, yüz noktaları, debug modu, yorgunluk simülasyonu, hız simülasyonu) → "Varsayılanlara dön".
+- Kaydırıcılardaki çok sayıda nokta (tick) kaldırılır.
+
+### Kabul kriterleri
+- [ ] Debug kapalıyken İzleme ekranında hiçbir teknik sayı (EAR, FPS…) görünmüyor.
+- [ ] Hiçbir ekranda öğeler üst üste binmiyor (küçük ekranlı telefonda da kontrol et, ör. 360 dp genişlik).
+- [ ] Kritik uyarıda yorgunluk göstergesi görünmüyor; "Uyanığım" alarmı susturuyor.
+- [ ] Yorgunluk sayısı yayın çizgisiyle kesişmiyor.
+- [ ] Uygulamada "km/s", "UNKNOWN" veya kısaltılmış Türkçe metin yok.
+- [ ] Mor renk hiçbir yerde kalmadı.

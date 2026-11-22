@@ -15,6 +15,7 @@ import com.example.driverattention.analysis.DriverStateEngine
 import com.example.driverattention.analysis.DriverStatus
 import com.example.driverattention.analysis.FaceMetrics
 import com.example.driverattention.analysis.FaceMetricsCalculator
+import com.example.driverattention.analysis.AlertLevel
 import com.example.driverattention.analysis.AlertType
 import com.example.driverattention.analysis.FatigueScore
 import com.example.driverattention.analysis.FatigueScoreCalculator
@@ -88,6 +89,14 @@ data class MonitorUiState(
     val eyeMethod: EyeStateMethod = EyeStateMethod.HYBRID,
     val eyeCrops: Pair<Bitmap, Bitmap>? = null, // debug: modele giren 64×64 göz görüntüleri (sol, sağ)
     val groundTruthClosed: Boolean = false,    // etiketleme butonu basılı mı
+    // Faz 10 (sadece gösterim): sürüş süresi sayacı ve durum kartındaki metin için
+    val drivingStartedAt: Long? = null,        // SystemClock.elapsedRealtime; izleme yokken null
+    val distractionMs: Long = 2_000,           // ayarlardaki dikkat dağınıklığı süresi
+    val microSleepMs: Long = 1_500,            // mikro uyku sınırı ("Sınır: 1,5 sn")
+    val marThreshold: Float = 0.6f,            // geliştirici paneli: MAR eşiği
+    val perclosThreshold: Float = 0.15f,       // geliştirici paneli: PERCLOS eşiği
+    val criticalAlertCount: Int = 0,           // bu sürüşteki kritik uyarı sayısı ("N. uyarı")
+    val criticalThumb: Bitmap? = null,         // kritik katmandaki küçük kamera görüntüsü
     val csvRecording: Boolean = false,
     val error: String? = null,
 )
@@ -113,6 +122,8 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     private val metricsCalculator = FaceMetricsCalculator(windowSize = 5)
     private val engine = DriverStateEngine()
     private var fatigueCalculator = FatigueScoreCalculator()
+    // Kritik uyarı katmanı (Faz 10): son KRİTİK karenin zamanı; küçük görüntü sadece bu sırada üretilir
+    private var lastCriticalFrameMs: Long? = null
     private var lastScoreSaveMs: Long? = null
     private val alertManager = AlertManager(app)
     private val speedProvider = SpeedProvider(app)
@@ -192,6 +203,10 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 debugMode = newSettings.debugMode,
                 eyeMethod = newSettings.eyeStateMethod,
                 earThreshold = engine.config.earThreshold,
+                distractionMs = engine.config.distractionMs,
+                microSleepMs = engine.config.microSleepMs,
+                marThreshold = engine.config.marThreshold,
+                perclosThreshold = engine.config.perclosThreshold,
             )
         }
     }
@@ -253,6 +268,18 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                     if (output.newAlerts.isNotEmpty()) {
                         alertManager.onAlerts(output.newAlerts, louder = speedRules.louderAlarm)
                         sessionRepository.recordAlerts(output.newAlerts)
+                        val newCritical = output.newAlerts.count { it.type.level == AlertLevel.CRITICAL }
+                        if (newCritical > 0) {
+                            _uiState.update { it.copy(criticalAlertCount = it.criticalAlertCount + newCritical) }
+                        }
+                    }
+                    // Kritik uyarı sürerken (ve bittikten sonraki 2 sn) katmandaki küçük kamera görüntüsü
+                    if (output.status.level == AlertLevel.CRITICAL) lastCriticalFrameMs = frame.timestampMs
+                    val lastCritical = lastCriticalFrameMs
+                    val thumb = if (lastCritical != null && frame.timestampMs - lastCritical <= CRITICAL_THUMB_LINGER_MS) {
+                        frameStore.withFrame(frame.timestampMs) { pixels, w, h -> thumbnail(pixels, w, h) }
+                    } else {
+                        null
                     }
 
                     // ---- Yorgunluk skoru (Faz 7) ----
@@ -281,7 +308,10 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                         method.name, decisions, cnn?.inferenceMs, groundTruthClosed,
                     )
                     _uiState.update {
-                        it.copy(status = output.status, fatigue = fatigue, speed = speed, speedRules = speedRules)
+                        it.copy(
+                            status = output.status, fatigue = fatigue, speed = speed, speedRules = speedRules,
+                            criticalThumb = thumb,
+                        )
                     }
                 }
                 MonitorMode.STOPPED -> Unit
@@ -343,6 +373,27 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
             (0xFF shl 24) or (v shl 16) or (v shl 8) or v
         }
         return Bitmap.createBitmap(colors, size, size, Bitmap.Config.ARGB_8888)
+    }
+
+    /**
+     * Kritik katman için küçük kamera görüntüsü: analiz karesinden (zaten aynalı, önizlemeyle aynı
+     * görünüm) her 4. pikseli alarak ~120×160 bir bitmap üretir. Kamera aynı anda tek önizlemeye
+     * bağlanabildiği için ikinci bir önizleme açmak yerine bu yol kullanılır; maliyeti çok düşük.
+     */
+    private fun thumbnail(pixels: IntArray, w: Int, h: Int): Bitmap {
+        val step = 4
+        val tw = w / step
+        val th = h / step
+        val out = IntArray(tw * th) { i -> pixels[(i / tw) * step * w + (i % tw) * step] }
+        return Bitmap.createBitmap(out, tw, th, Bitmap.Config.ARGB_8888)
+    }
+
+    /**
+     * "Uyanığım" butonu: çalan alarmı ve sesli uyarıyı susturur. Karar motorunun cooldown
+     * kuralları aynen geçerlidir (sadece şu an çalan ses durdurulur).
+     */
+    fun acknowledgeCriticalAlert() {
+        alertManager.stop()
     }
 
     /** Etiketleme modu: "Gözlerim kapalı" butonu basılı / bırakıldı */
@@ -413,7 +464,14 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 mode = mode,
                 calibrationStep = null,
                 calibration = newCalibration,
+                drivingStartedAt = SystemClock.elapsedRealtime(),
+                criticalAlertCount = 0,
+                criticalThumb = null,
                 earThreshold = engine.config.earThreshold,
+                distractionMs = engine.config.distractionMs,
+                microSleepMs = engine.config.microSleepMs,
+                marThreshold = engine.config.marThreshold,
+                perclosThreshold = engine.config.perclosThreshold,
                 status = null,
                 fatigue = null,
                 csvRecording = csvLogger != null,
@@ -449,7 +507,10 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         calibrationFailed = false
         calibrationSamples.clear()
         _uiState.update {
-            it.copy(mode = mode, calibrationStep = CalibrationStep.Countdown(3), status = null, fatigue = null)
+            it.copy(
+                mode = mode, calibrationStep = CalibrationStep.Countdown(3), status = null, fatigue = null,
+                drivingStartedAt = null,
+            )
         }
     }
 
@@ -466,7 +527,9 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     fun stopMonitoring() = synchronized(lock) {
         endSessionIfMonitoring()
         mode = MonitorMode.STOPPED
-        _uiState.update { it.copy(mode = mode, status = null, fatigue = null, speed = SpeedReading.NONE) }
+        _uiState.update {
+            it.copy(mode = mode, status = null, fatigue = null, speed = SpeedReading.NONE, drivingStartedAt = null)
+        }
     }
 
     fun toggleOverlay() {
@@ -502,5 +565,6 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         private const val COUNTDOWN_MS = 3_000L
         private const val MEASURE_MS = 5_000L
         private const val CNN_TIMEOUT_MS = 200L
+        private const val CRITICAL_THUMB_LINGER_MS = 2_000L
     }
 }

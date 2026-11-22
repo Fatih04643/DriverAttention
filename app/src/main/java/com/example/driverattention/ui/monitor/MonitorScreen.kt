@@ -1,6 +1,10 @@
 package com.example.driverattention.ui.monitor
 
 import android.Manifest
+import com.example.driverattention.ui.theme.AppType
+import com.example.driverattention.ui.theme.AppColors
+import com.example.driverattention.R
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -27,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -132,8 +138,8 @@ fun MonitorScreen(viewModel: MonitorViewModel) {
                 }
             )
 
-            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Kamera izni bekleniyor…")
+            else -> Box(Modifier.fillMaxSize().background(AppColors.bg), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.perm_waiting), style = AppType.body, color = AppColors.textMuted)
             }
         }
     }
@@ -145,167 +151,12 @@ private fun MonitorContent(viewModel: MonitorViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
-        CameraPreview(
-            analysisExecutor = viewModel.analysisExecutor,
-            analyzer = viewModel.frameAnalyzer,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        val face = state.face
-        if (state.showOverlay && face != null) {
-            LandmarkOverlay(face = face, modifier = Modifier.fillMaxSize())
-        }
-
-        // Sol üst: performans ve tespit bilgileri (sadece debug modda)
-        if (state.debugMode) {
-            Column(
-                modifier = Modifier
-                    .safeDrawingPadding()
-                    .padding(12.dp)
-                    .background(Color(0x99000000), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                val infoStyle = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.White
-                )
-                Text("FPS      : %.1f".format(state.fps), style = infoStyle)
-                Text("İşlem    : ${state.processingTimeMs} ms", style = infoStyle)
-                Text("İşlemci  : ${state.delegate}", style = infoStyle)
-                // Faz 9: CNN göz modeli — modele giren 64×64 göz görüntüleri (doğru kırpılıyor mu?)
-                EyeCnnDebug(
-                    crops = state.eyeCrops,
-                    cnn = state.cnn,
-                    decisions = state.eyeDecisions,
-                    method = state.eyeMethod,
-                    accelerator = state.cnnAccelerator,
-                    style = infoStyle,
-                )
-                if (face != null) {
-                    Text("Çözünürlük: ${face.imageWidth}x${face.imageHeight}", style = infoStyle)
-                }
-                Text(
-                    "Işık     : %.0f%s · %d ms".format(
-                        state.brightness, if (state.lowLightActive) " ☾" else "", state.preprocessMs,
-                    ),
-                    style = infoStyle.copy(color = if (state.lowLightActive) Color(0xFFFFEB3B) else Color.White),
-                )
-                Text(
-                    text = if (face?.hasFace == true) "Yüz: VAR (${face.landmarks.size} nokta)" else "Yüz: YOK",
-                    style = infoStyle.copy(color = if (face?.hasFace == true) Color(0xFF00E676) else Color(0xFFFF5252)),
-                )
-
-                // Faz 3: canlı ölçümler (5 karelik hareketli ortalama)
-                state.metrics?.let { m ->
-                    Spacer(Modifier.height(6.dp))
-                    Text("EAR      : %.3f".format(m.ear), style = infoStyle)
-                    Text("  sol/sağ: %.3f / %.3f".format(m.leftEar, m.rightEar), style = infoStyle)
-                    Text("MAR      : %.3f".format(m.mar), style = infoStyle)
-                    m.headPose?.let { p ->
-                        Text("Yaw      : %+6.1f°".format(p.yaw), style = infoStyle)
-                        Text("Pitch    : %+6.1f°".format(p.pitch), style = infoStyle)
-                        Text("Roll     : %+6.1f°".format(p.roll), style = infoStyle)
-                    }
-                }
-                // Faz 4: eşik ve karar motoru değerleri
-                Spacer(Modifier.height(6.dp))
-                val thresholdSource = if (state.calibration != null) "kalibre" else "varsayılan"
-                Text("EAR eşik : %.3f (%s)".format(state.earThreshold, thresholdSource), style = infoStyle)
-                // Dikkat dağınıklığı kararı mutlak açıya değil, kalibrasyondaki "yola bakış"
-                // referansına göre farka bakar. Referans yanlışsa burada hemen görülür.
-                val refYaw = state.calibration?.baselineYawDeg ?: 0f
-                val refPitch = state.calibration?.baselinePitchDeg ?: 0f
-                Text("Referans : yaw %+.0f° pitch %+.0f°".format(refYaw, refPitch), style = infoStyle)
-                // Faz 8: hız bandı ve o banttaki dikkat dağınıklığı süresi
-                if (state.mode == MonitorMode.MONITORING) {
-                    val rules = state.speedRules
-                    val distraction = when {
-                        !rules.distractionAlerts -> "kapalı"
-                        rules.distractionMs != null -> "%.1f sn".format(rules.distractionMs / 1000f)
-                        else -> "ayar"
-                    }
-                    Text("Hız bandı: ${rules.band}", style = infoStyle)
-                    Text("Dikkat dğ: $distraction", style = infoStyle)
-                }
-                state.metrics?.headPose?.let { p ->
-                    Text(
-                        "Fark     : yaw %+.0f° pitch %+.0f°".format(p.yaw - refYaw, p.pitch - refPitch),
-                        style = infoStyle,
-                    )
-                }
-                state.status?.let { s ->
-                    Text("PERCLOS  : %.1f %%".format(s.perclos * 100), style = infoStyle)
-                    Text("Göz kapalı: ${s.eyesClosedMs} ms", style = infoStyle)
-                    Text("Esneme/5dk: ${s.recentYawnCount}", style = infoStyle)
-                }
-                // Faz 7: yorgunluk skorunun bileşen dökümü (sağdaki göstergeyle çakışmasın diye burada)
-                state.fatigue?.let { fatigue ->
-                    Spacer(Modifier.height(6.dp))
-                    FatigueBreakdown(fatigue, style = infoStyle)
-                }
-                if (state.csvRecording) Text("● CSV kaydı açık", style = infoStyle.copy(color = Color(0xFFFF5252)))
-                state.error?.let { Text("Hata: $it", style = infoStyle.copy(color = Color(0xFFFF5252))) }
-            }
-        }
-
-        // Sağ üst: durum göstergesi + yorgunluk göstergesi (Faz 7)
-        Column(
-            modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatusIndicator(mode = state.mode, status = state.status)
-            if (state.mode == MonitorMode.MONITORING) {
-                SpeedBadge(speed = state.speed, band = state.speedRules.band, locationPermission = state.locationPermission)
-            }
-            state.fatigue?.let { fatigue ->
-                FatigueGauge(fatigue)
-            }
-        }
-
-        // Alt: uyarı banner'ı + kontrol butonları
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .safeDrawingPadding()
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            state.status?.let { AlertBanner(it) }
-            // Faz 9 etiketleme modu (debug): basılı tutulduğu sürece CSV'de ground_truth = 1
-            if (state.debugMode && state.mode == MonitorMode.MONITORING) {
-                GroundTruthButton(
-                    pressed = state.groundTruthClosed,
-                    onPressedChange = viewModel::setGroundTruthClosed,
-                )
-            }
-            // Çok yorgun (80+): yakındaki mola yerlerini haritada aç
-            if (state.fatigue?.level == FatigueLevel.VERY_TIRED) {
-                RestStopButtons()
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.mode == MonitorMode.MONITORING) {
-                    Button(
-                        onClick = viewModel::stopMonitoring,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F), contentColor = Color.White),
-                    ) { Text("Durdur") }
-                } else {
-                    Button(
-                        onClick = viewModel::startMonitoring,
-                        enabled = state.mode == MonitorMode.STOPPED,
-                    ) { Text("Başlat") }
-                }
-                FilledTonalButton(onClick = viewModel::startCalibration) { Text("Kalibre et") }
-                FilledTonalButton(onClick = viewModel::toggleOverlay) {
-                    Text(if (state.showOverlay) "Noktalar ✓" else "Noktalar")
-                }
-            }
-        }
-
-        // KRİTİK durumda tüm ekran kırmızı yanıp söner (en üstte çizilir)
-        if (state.status?.level == AlertLevel.CRITICAL) {
-            CriticalFlash()
+        if (!state.debugMode) {
+            // Faz 10 — Ekran 1: sürüş modu (teknik sayı yok)
+            DrivingModeScreen(state, viewModel)
+        } else {
+            // Faz 10 — Ekran 3: geliştirici modu (kamera + aşağıdan açılan panel)
+            DeveloperModeScreen(state, viewModel)
         }
 
         // Kalibrasyon sırasında yönlendirme ekranı
@@ -317,24 +168,76 @@ private fun MonitorContent(viewModel: MonitorViewModel) {
                 onRetry = viewModel::startCalibration,
             )
         }
+
+        // Faz 10 — Ekran 2: KRİTİK uyarıda tam ekran katman (sürüş ve geliştirici modunda aynı)
+        CriticalOverlayHost(state, viewModel)
     }
 }
+
+/**
+ * Kritik katmanın ne zaman görüneceğine karar verir:
+ *  - KRİTİK seviye başlayınca açılır.
+ *  - Gözler açılınca (KRİTİK biter) 1 sn daha kalır, sonra kendiliğinden kapanır.
+ *  - "Uyanığım"a basılınca alarm susturulur ve katman hemen kapanır; aynı KRİTİK
+ *    olay sürdüğü sürece tekrar açılmaz (yeni bir olay başlarsa açılır).
+ */
+@Composable
+private fun CriticalOverlayHost(state: MonitorUiState, viewModel: MonitorViewModel) {
+    val critical = state.mode == MonitorMode.MONITORING && state.status?.level == AlertLevel.CRITICAL
+    var visible by remember { mutableStateOf(false) }
+    var acknowledged by remember { mutableStateOf(false) }
+    // Gözler açıldıktan sonraki 1 sn'de son süre ekranda kalsın (0'a düşüp kaybolmasın)
+    var lastClosedMs by remember { mutableLongStateOf(0L) }
+    val closedNow = state.status?.eyesClosedMs ?: 0L
+    if (closedNow > 0) lastClosedMs = closedNow
+
+    LaunchedEffect(critical) {
+        if (critical) {
+            if (!acknowledged) visible = true
+        } else {
+            delay(CRITICAL_LINGER_MS)
+            visible = false
+            acknowledged = false
+        }
+    }
+
+    if (visible) {
+        CriticalAlertOverlay(
+            state = state,
+            eyesClosedMs = if (critical) closedNow else lastClosedMs,
+            onAcknowledge = {
+                viewModel.acknowledgeCriticalAlert()
+                acknowledged = true
+                visible = false
+            },
+        )
+    }
+}
+
+private const val CRITICAL_LINGER_MS = 1_000L
 
 @Composable
 private fun PermissionRationale(onRetry: () -> Unit, onOpenSettings: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
+        modifier = Modifier.fillMaxSize().background(AppColors.bg).padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Sürücü dikkatini izleyebilmek için ön kameraya erişim gerekli.\n" +
-                "Görüntüler yalnızca cihaz üzerinde işlenir, hiçbir yere gönderilmez.",
-            textAlign = TextAlign.Center
+            text = stringResource(R.string.perm_rationale),
+            style = AppType.body, color = AppColors.text, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        Button(onClick = onRetry) { Text("İzin ver") }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onOpenSettings) { Text("Ayarları aç") }
+        Button(
+            onClick = onRetry,
+            modifier = Modifier.height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = AppColors.accent, contentColor = AppColors.bg),
+        ) { Text(stringResource(R.string.perm_grant), style = AppType.button) }
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onOpenSettings,
+            modifier = Modifier.height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = AppColors.surface2, contentColor = AppColors.text),
+        ) { Text(stringResource(R.string.perm_open_settings), style = AppType.button) }
     }
 }

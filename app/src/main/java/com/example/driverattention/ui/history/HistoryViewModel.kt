@@ -35,6 +35,15 @@ private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.forLanguageTag("tr-
 fun formatDate(epochMs: Long): String = dateFormat.format(Date(epochMs))
 fun formatTime(epochMs: Long): String = timeFormat.format(Date(epochMs))
 
+private val clockFormat = SimpleDateFormat("HH:mm", Locale.forLanguageTag("tr-TR"))
+private val dayMonthClockFormat = SimpleDateFormat("d MMM, HH:mm", Locale.forLanguageTag("tr-TR"))
+
+/** "18:34" */
+fun formatClock(epochMs: Long): String = clockFormat.format(Date(epochMs))
+
+/** "19 Kas, 17:28" (Türkçe kısa ay adı) */
+fun formatDayMonthClock(epochMs: Long): String = dayMonthClockFormat.format(Date(epochMs))
+
 /** 754_000 ms → "12 dk 34 sn" */
 fun formatDuration(ms: Long): String {
     val totalSec = ms / 1000

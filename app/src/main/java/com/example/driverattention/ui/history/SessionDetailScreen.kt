@@ -3,7 +3,9 @@ package com.example.driverattention.ui.history
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,15 +19,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,28 +42,33 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.driverattention.alert.displayMessage
-import com.example.driverattention.alert.shortLabel
+import com.example.driverattention.R
 import com.example.driverattention.analysis.AlertLevel
 import com.example.driverattention.analysis.FatigueLevel
-import com.example.driverattention.ui.monitor.color
-import com.example.driverattention.ui.monitor.label
 import com.example.driverattention.data.SessionWithAlerts
+import com.example.driverattention.ui.labelRes
+import com.example.driverattention.ui.messageRes
+import com.example.driverattention.ui.nameRes
+import com.example.driverattention.ui.theme.AppColors
+import com.example.driverattention.ui.theme.AppType
+import com.example.driverattention.ui.theme.DashCard
+import com.example.driverattention.ui.theme.colors
 import java.io.File
 
-private fun AlertLevel.color(): Color = when (this) {
-    AlertLevel.CRITICAL -> Color(0xFFD50000)
-    AlertLevel.WARNING -> Color(0xFFFF9100)
-    AlertLevel.INFO -> Color(0xFF2979FF)
-    AlertLevel.NONE -> Color.Gray
+/** Uyarı seviyesinin işaret rengi (kırmızı = kritik, turuncu = uyarı, gri = bilgi) */
+internal fun AlertLevel.markColor(): Color = when (this) {
+    AlertLevel.CRITICAL -> AppColors.criticalLight
+    AlertLevel.WARNING -> AppColors.warn.main
+    AlertLevel.INFO, AlertLevel.NONE -> AppColors.textMuted
 }
 
-/** Tek oturumun ayrıntısı: özet, uyarı sayıları, zaman çizelgesi, CSV paylaşma */
+/** Tek oturumun ayrıntısı: özet, yorgunluk grafiği, uyarı sayıları ve listesi, CSV paylaşma, silme */
 @Composable
 fun SessionDetailScreen(
     sessionId: Long,
@@ -73,61 +81,53 @@ fun SessionDetailScreen(
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (item == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Oturum bulunamadı") }
+        Box(Modifier.fillMaxSize().background(AppColors.bg), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.detail_not_found), style = AppType.body, color = AppColors.textMuted)
+        }
         return
     }
 
     val counts = item.countsByType()
     val sortedAlerts = item.alerts.sortedBy { it.timestamp }
+    val now = remember { System.currentTimeMillis() }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxSize().background(AppColors.bg),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // ---- Başlık ----
         item {
-            TextButton(onClick = onBack) { Text("← Geri") }
-            Text(formatDate(item.session.startTime), style = MaterialTheme.typography.headlineSmall)
-            Text(
-                "Süre: ${formatDuration(item.durationMs)} · EAR eşiği: %.3f (%s)".format(
-                    item.session.earThreshold,
-                    if (item.session.calibrated) "kalibre" else "varsayılan",
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // ---- Uyarı sayıları ----
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Uyarılar (${item.alerts.size})", fontWeight = FontWeight.Bold)
-                    if (counts.isEmpty()) Text("Bu sürüşte uyarı yok 👍")
-                    counts.entries.sortedByDescending { it.key.level }.forEach { (type, count) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).background(type.level.color(), CircleShape))
-                            Spacer(Modifier.width(8.dp))
-                            Text(type.shortLabel(), Modifier.weight(1f))
-                            Text("$count", fontWeight = FontWeight.Bold)
-                        }
-                    }
+            Column {
+                IconButton(onClick = onBack, modifier = Modifier.padding(start = 0.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.detail_back), tint = AppColors.text)
                 }
+                Text(sessionDateLabel(item.session.startTime, now), style = AppType.screenTitle, color = AppColors.text)
+                Text(
+                    stringResource(
+                        R.string.detail_meta,
+                        formatDuration(item.durationMs),
+                        "%.3f".format(item.session.earThreshold),
+                        stringResource(if (item.session.calibrated) R.string.detail_calibrated else R.string.detail_default),
+                    ),
+                    style = AppType.label, color = AppColors.textMuted,
+                )
             }
         }
 
-        // ---- Yorgunluk skoru–zaman grafiği (Faz 7) ----
-        // Faz 7'den önceki oturumlarda skor kaydı yok: onlar için eski zaman çizelgesi gösterilir
+        // ---- Yorgunluk skoru–zaman grafiği (Faz 7). Faz 7 öncesi oturumlarda skor kaydı yok ----
         if (item.scores.isNotEmpty()) item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Yorgunluk skoru", fontWeight = FontWeight.Bold)
+            DashCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.detail_fatigue), style = AppType.bodyMedium.copy(fontWeight = FontWeight.Bold), color = AppColors.text)
                     item.peakFatigue?.let { peak ->
                         val level = FatigueLevel.fromScore(peak)
                         Text(
-                            "En yüksek: %.0f (%s) · Ortalama: %.0f".format(
-                                peak, level.label(), item.scores.map { it.score }.average(),
+                            stringResource(
+                                R.string.detail_peak, "%.0f".format(peak), stringResource(level.labelRes()),
+                                "%.0f".format(item.scores.map { it.score }.average()),
                             ),
-                            color = level.color(),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = AppType.label, color = level.colors().text,
                         )
                     }
                     FatigueChart(item)
@@ -136,48 +136,83 @@ fun SessionDetailScreen(
             }
         }
 
+        // ---- Uyarı sayıları ----
+        item {
+            DashCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.detail_alerts, item.alerts.size),
+                        style = AppType.bodyMedium.copy(fontWeight = FontWeight.Bold), color = AppColors.text,
+                    )
+                    if (counts.isEmpty()) {
+                        Text(stringResource(R.string.detail_no_alerts), style = AppType.body, color = AppColors.textMuted)
+                    }
+                    counts.entries.sortedByDescending { it.key.level }.forEach { (type, count) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).background(type.level.markColor(), CircleShape))
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(type.nameRes()), style = AppType.body, color = AppColors.text, modifier = Modifier.weight(1f))
+                            Text("$count", style = AppType.mono.copy(fontSize = AppType.body.fontSize), color = AppColors.text)
+                        }
+                    }
+                }
+            }
+        }
+
         // ---- Zaman çizelgesi (skor kaydı olmayan eski oturumlar) ----
-        if (item.scores.isEmpty()) item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Zaman çizelgesi", fontWeight = FontWeight.Bold)
+        if (item.scores.isEmpty() && item.alerts.isNotEmpty()) item {
+            DashCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Text(stringResource(R.string.detail_timeline), style = AppType.bodyMedium.copy(fontWeight = FontWeight.Bold), color = AppColors.text)
                     Spacer(Modifier.height(12.dp))
                     AlertTimeline(item)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(formatTime(item.session.startTime), style = MaterialTheme.typography.labelSmall)
-                        Text(
-                            formatTime(item.session.startTime + item.durationMs),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
+                        Text(formatTime(item.session.startTime), style = AppType.monoSmall, color = AppColors.textMuted)
+                        Text(formatTime(item.session.startTime + item.durationMs), style = AppType.monoSmall, color = AppColors.textMuted)
                     }
                 }
             }
         }
 
         // ---- Uyarı listesi ----
-        items(sortedAlerts, key = { it.id }) { alert ->
-            val type = alert.type.toAlertType()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).background((type?.level ?: AlertLevel.NONE).color(), CircleShape))
-                Spacer(Modifier.width(8.dp))
-                Text(formatTime(alert.timestamp), fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(8.dp))
-                Text(type?.displayMessage() ?: alert.type)
+        if (sortedAlerts.isNotEmpty()) item {
+            DashCard(Modifier.fillMaxWidth()) {
+                Column {
+                    Text(stringResource(R.string.detail_alert_list), style = AppType.bodyMedium.copy(fontWeight = FontWeight.Bold), color = AppColors.text)
+                    Spacer(Modifier.height(4.dp))
+                    sortedAlerts.forEachIndexed { index, alert ->
+                        val type = alert.type.toAlertType()
+                        if (index > 0) HorizontalDivider(color = AppColors.border)
+                        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).background((type?.level ?: AlertLevel.NONE).markColor(), CircleShape))
+                            Spacer(Modifier.width(10.dp))
+                            Text(formatTime(alert.timestamp), style = AppType.monoSmall, color = AppColors.textMuted)
+                            Spacer(Modifier.width(10.dp))
+                            Text(type?.let { stringResource(it.messageRes()) } ?: alert.type, style = AppType.body, color = AppColors.text)
+                        }
+                    }
+                }
             }
-            HorizontalDivider(Modifier.padding(top = 8.dp))
         }
 
         // ---- İşlemler ----
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
                 item.session.csvPath?.let { path ->
-                    Button(onClick = { shareCsv(context, path) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Ölçümleri paylaş (CSV)")
-                    }
+                    Button(
+                        onClick = { shareCsv(context, path) },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.accent, contentColor = AppColors.bg),
+                    ) { Text(stringResource(R.string.detail_share_csv), style = AppType.button) }
                 }
-                OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Oturumu sil")
-                }
+                Button(
+                    onClick = { confirmDelete = true },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, AppColors.stopButtonBorder),
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.stopButtonBg, contentColor = AppColors.critical.text),
+                ) { Text(stringResource(R.string.detail_delete), style = AppType.button) }
             }
         }
     }
@@ -185,35 +220,39 @@ fun SessionDetailScreen(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Oturum silinsin mi?") },
-            text = { Text("Bu sürüşün tüm uyarı kayıtları kalıcı olarak silinecek.") },
+            containerColor = AppColors.surface,
+            titleContentColor = AppColors.text,
+            textContentColor = AppColors.textMuted,
+            title = { Text(stringResource(R.string.detail_delete_title)) },
+            text = { Text(stringResource(R.string.detail_delete_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     item.session.csvPath?.let { File(it).delete() }
                     viewModel.delete(sessionId)
                     onBack()
-                }) { Text("Sil") }
+                }) { Text(stringResource(R.string.detail_delete_confirm), color = AppColors.critical.text) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Vazgeç") } },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.detail_cancel), color = AppColors.accent) }
+            },
         )
     }
 }
 
 /**
- * Yatay zaman çizelgesi: çubuk oturumun tamamını temsil eder, her uyarı başlangıçtan
- * geçen süreye orantılı konumda, seviyesinin renginde bir işaret olarak çizilir.
+ * Yatay zaman çizelgesi (skor kaydı olmayan eski oturumlar için): çubuk oturumun tamamı,
+ * her uyarı başlangıçtan geçen süreye orantılı konumda, seviyesinin renginde bir işaret.
  */
 @Composable
 private fun AlertTimeline(item: SessionWithAlerts) {
     val start = item.session.startTime
     val duration = item.durationMs.coerceAtLeast(1)
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
     Canvas(Modifier.fillMaxWidth().height(36.dp)) {
         val barTop = size.height * 0.35f
         val barHeight = size.height * 0.3f
         drawRoundRect(
-            color = trackColor,
+            color = AppColors.surface2,
             topLeft = Offset(0f, barTop),
             size = androidx.compose.ui.geometry.Size(size.width, barHeight),
             cornerRadius = CornerRadius(barHeight / 2),
@@ -221,12 +260,7 @@ private fun AlertTimeline(item: SessionWithAlerts) {
         item.alerts.forEach { alert ->
             val level = alert.type.toAlertType()?.level ?: AlertLevel.NONE
             val x = ((alert.timestamp - start).toFloat() / duration).coerceIn(0f, 1f) * size.width
-            drawLine(
-                color = level.color(),
-                start = Offset(x, 0f),
-                end = Offset(x, size.height),
-                strokeWidth = 4.dp.toPx(),
-            )
+            drawLine(level.markColor(), Offset(x, 0f), Offset(x, size.height), strokeWidth = 4.dp.toPx())
         }
     }
 }
@@ -235,7 +269,7 @@ private fun AlertTimeline(item: SessionWithAlerts) {
 private fun shareCsv(context: Context, path: String) {
     val file = File(path)
     if (!file.exists()) {
-        Toast.makeText(context, "CSV dosyası bulunamadı", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.detail_csv_missing), Toast.LENGTH_SHORT).show()
         return
     }
     // FileProvider: dosyayı diğer uygulamalara güvenli, geçici izinli bir content:// adresiyle verir
@@ -245,5 +279,5 @@ private fun shareCsv(context: Context, path: String) {
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, "Ölçümleri paylaş"))
+    context.startActivity(Intent.createChooser(intent, context.getString(R.string.detail_share_title)))
 }

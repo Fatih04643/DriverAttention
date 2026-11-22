@@ -47,6 +47,8 @@ fun CameraPreview(
         PreviewView(context).apply {
             // Görüntü ekranı dolduracak şekilde ortalanıp kırpılır (overlay de aynı kuralı kullanır)
             scaleType = PreviewView.ScaleType.FILL_CENTER
+            // Faz 10: SurfaceView Compose'un yuvarlak köşe kırpmasına uymaz; TextureView uyar
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
 

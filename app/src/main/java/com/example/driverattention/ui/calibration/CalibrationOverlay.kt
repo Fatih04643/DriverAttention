@@ -1,6 +1,12 @@
 package com.example.driverattention.ui.calibration
 
 import androidx.compose.foundation.background
+import com.example.driverattention.ui.theme.AppType
+import com.example.driverattention.ui.theme.AppColors
+import com.example.driverattention.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,49 +48,55 @@ fun CalibrationOverlay(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier.fillMaxSize().background(Color(0x66000000)),
+        modifier = modifier.fillMaxSize().background(Color(0x99000000)),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
                 .padding(24.dp)
-                .background(Color(0xCC000000), RoundedCornerShape(16.dp))
+                .background(AppColors.surface, RoundedCornerShape(20.dp))
+                .border(1.dp, AppColors.border, RoundedCornerShape(20.dp))
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Kalibrasyon", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+            Text(stringResource(R.string.calib_title), style = AppType.statusTitle, color = AppColors.text)
 
             when (step) {
                 is CalibrationStep.Countdown -> {
                     Text(
-                        "Telefonu sürüş konumuna yerleştirin ve yola bakar gibi düz ileri bakın.",
-                        textAlign = TextAlign.Center, color = Color.White,
+                        stringResource(R.string.calib_countdown_desc),
+                        style = AppType.body, textAlign = TextAlign.Center, color = AppColors.textMuted,
                     )
-                    Text(
-                        "${step.secondsLeft}",
-                        fontSize = 64.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFEB3B),
-                    )
-                    TextButton(onClick = onSkip) { Text("Atla (varsayılan eşik)") }
+                    Text("${step.secondsLeft}", style = AppType.numberLarge.copy(fontSize = 64.sp), color = AppColors.accent)
+                    TextButton(onClick = onSkip) { Text(stringResource(R.string.calib_skip), color = AppColors.accent) }
                 }
 
                 is CalibrationStep.Measuring -> {
                     Text(
-                        "Ölçülüyor… Gözlerinizi doğal şekilde açık tutun, başınızı oynatmayın.",
-                        textAlign = TextAlign.Center, color = Color.White,
+                        stringResource(R.string.calib_measuring_desc),
+                        style = AppType.body, textAlign = TextAlign.Center, color = AppColors.textMuted,
                     )
                     Spacer(Modifier.height(4.dp))
                     LinearProgressIndicator(
                         progress = { step.progress },
                         modifier = Modifier.fillMaxWidth().height(8.dp),
+                        color = AppColors.accent,
+                        trackColor = AppColors.surface2,
                     )
-                    TextButton(onClick = onSkip) { Text("Atla (varsayılan eşik)") }
+                    TextButton(onClick = onSkip) { Text(stringResource(R.string.calib_skip), color = AppColors.accent) }
                 }
 
                 is CalibrationStep.Failed -> {
-                    Text(step.reason, textAlign = TextAlign.Center, color = Color(0xFFFF8A80))
-                    Button(onClick = onRetry) { Text("Tekrar dene") }
-                    OutlinedButton(onClick = onSkip) { Text("Varsayılan eşikle devam et") }
+                    Text(step.reason, style = AppType.body, textAlign = TextAlign.Center, color = AppColors.warn.text)
+                    Button(
+                        onClick = onRetry,
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.accent, contentColor = AppColors.bg),
+                    ) { Text(stringResource(R.string.calib_retry), style = AppType.button) }
+                    Button(
+                        onClick = onSkip,
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.surface2, contentColor = AppColors.text),
+                    ) { Text(stringResource(R.string.calib_continue_default), style = AppType.button) }
                 }
             }
         }

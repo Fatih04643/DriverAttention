@@ -1,3 +1,238 @@
 <resources>
     <string name="app_name">Sürücü Dikkat</string>
+
+    <!-- Alt menü -->
+    <string name="tab_monitor">İzleme</string>
+    <string name="tab_history">Geçmiş</string>
+    <string name="tab_settings">Ayarlar</string>
+
+    <!-- İzleme / sürüş modu: üst satır -->
+    <string name="driving_time">Sürüş süresi</string>
+    <string name="pill_monitoring">İzleniyor</string>
+    <string name="pill_stopped">Durduruldu</string>
+    <string name="pill_calibrating">Kalibre ediliyor</string>
+
+    <!-- Kamera üstündeki haplar -->
+    <string name="face_detected">Yüz algılandı</string>
+    <string name="face_not_found">Yüz bulunamadı</string>
+    <string name="eyes_open">Gözler açık</string>
+    <string name="eyes_closed">Gözler kapalı</string>
+
+    <!-- Durum kartı -->
+    <string name="status_ready_title">Hazır</string>
+    <string name="status_ready_desc">Sürüşe başlamak için Başlat\'a dokunun.</string>
+    <string name="status_calibrating_title">Kalibre ediliyor</string>
+    <string name="status_calibrating_desc">Yola bakar gibi düz ileri bakın.</string>
+    <string name="status_ok_title">Dikkatli</string>
+    <string name="status_ok_desc">Yola odaklısınız. İyi yolculuklar.</string>
+    <string name="status_distraction_title">Yola bakın</string>
+    <string name="status_distraction_desc">Başınız %1$s saniyedir yola dönük değil.</string>
+    <string name="status_fatigue_title">Yorgunluk belirtisi</string>
+    <string name="status_fatigue_yawn_desc">Esneme algılandı. Mola vermeyi düşünün.</string>
+    <string name="status_fatigue_yawning_desc">Sık esniyorsunuz. Mola vermeyi düşünün.</string>
+    <string name="status_fatigue_perclos_desc">Gözleriniz sık kapanıyor. Mola vermeyi düşünün.</string>
+    <string name="status_no_face_title">Yüz bulunamadı</string>
+    <string name="status_no_face_desc">Telefonu yüzünüzü görecek şekilde yerleştirin.</string>
+    <string name="status_microsleep_title">Gözler kapalı</string>
+    <string name="status_microsleep_desc">Hemen yola odaklanın.</string>
+
+    <!-- Yorgunluk kutucuğu -->
+    <string name="fatigue">Yorgunluk</string>
+    <string name="fatigue_level_normal">Dinç</string>
+    <string name="fatigue_level_mild">Hafif yorgun</string>
+    <string name="fatigue_level_tired">Yorgun</string>
+    <string name="fatigue_level_very_tired">Çok yorgun</string>
+    <string name="not_started">Başlatılmadı</string>
+
+    <!-- Hız kutucuğu -->
+    <string name="speed">Hız</string>
+    <string name="speed_unit">km/sa</string>
+    <string name="gps_driving">GPS · Sürüşte</string>
+    <string name="gps_stopped">GPS · Duruyor</string>
+    <string name="gps_waiting">GPS bekleniyor</string>
+    <string name="gps_no_permission">Konum izni yok</string>
+    <string name="simulation">SİMÜLASYON</string>
+
+    <!-- Butonlar -->
+    <string name="start">Başlat</string>
+    <string name="end_drive">Sürüşü bitir</string>
+    <string name="calibrate">Kalibre et</string>
+    <string name="find_rest_stop">Mola yeri bul</string>
+    <string name="no_map_app">Harita uygulaması bulunamadı</string>
+
+    <!-- Kritik uyarı katmanı -->
+    <string name="critical_badge">● KRİTİK</string>
+    <string name="critical_eyes_closed">Gözler kapalı</string>
+    <string name="critical_seconds">%1$s sn</string>
+    <string name="critical_limit">Sınır: %1$s sn</string>
+    <string name="critical_wake_up">UYANIN!</string>
+    <string name="critical_desc">Gözleriniz kapalı. Hemen yola odaklanın.</string>
+    <string name="critical_ack">Uyanığım</string>
+    <string name="critical_count">Bu sürüşte %1$d. uyarı. Mola vermeniz önerilir.</string>
+    <string name="critical_rest_link">Mola yeri</string>
+    <string name="speed_value">%1$s km/sa</string>
+
+    <!-- Geliştirici modu -->
+    <string name="dev_panel_title">Geliştirici paneli</string>
+    <string name="dev_csv_recording">● CSV kaydı</string>
+    <string name="dev_collapse">Paneli küçült</string>
+    <string name="dev_expand">Paneli büyüt</string>
+    <string name="dev_fatigue_pill">Yorgunluk %1$s</string>
+    <string name="dev_fps">%1$s FPS · %2$s</string>
+    <string name="dev_points_light">%1$d nokta · ışık %2$s</string>
+    <string name="dev_low_light"> ☾</string>
+    <string name="dev_left">Sol</string>
+    <string name="dev_right">Sağ</string>
+    <string name="dev_eye_decision">Göz kararı · CNN %1$s ms</string>
+    <string name="dev_eye_decision_no_cnn">Göz kararı · CNN yok</string>
+    <string name="dev_ear_chip">EAR %1$s</string>
+    <string name="dev_cnn_chip">CNN %1$s</string>
+    <string name="dev_hybrid_chip">Hibrit: %1$s</string>
+    <string name="dev_open">açık</string>
+    <string name="dev_closed">kapalı</string>
+    <string name="dev_open_caps">AÇIK</string>
+    <string name="dev_closed_caps">KAPALI</string>
+    <string name="dev_threshold">eşik %1$s</string>
+    <string name="dev_diff">fark %1$s</string>
+    <string name="dev_distraction_after">dikkat %1$s sn</string>
+    <string name="dev_distraction_off">dikkat kapalı</string>
+    <string name="dev_speed_band">Hız bandı</string>
+    <string name="band_unknown">Bilinmiyor</string>
+    <string name="band_stopped">Duruyor</string>
+    <string name="band_slow">5–30</string>
+    <string name="band_medium">30–70</string>
+    <string name="band_fast">70–100</string>
+    <string name="band_highway">100+</string>
+    <string name="dev_fatigue_components">Yorgunluk bileşenleri</string>
+    <string name="dev_raw_score">ham %1$s</string>
+    <string name="comp_perclos">PERCLOS</string>
+    <string name="comp_long_closures">Uzun göz kapanması</string>
+    <string name="comp_yawns">Esneme</string>
+    <string name="comp_distractions">Dikkat dağınıklığı</string>
+    <string name="comp_driving_time">Sürüş süresi</string>
+    <string name="comp_blink">Kırpma süresi</string>
+    <string name="dev_label_button">Gözlerim kapalı — basılı tut (etiket)</string>
+    <string name="dev_labeling">Etiketleniyor…</string>
+    <string name="dev_error">Hata: %1$s</string>
+
+    <!-- Uyarı türleri (geçmiş, detay, etiketler) -->
+    <string name="type_microsleep">Mikro uyku</string>
+    <string name="type_distraction">Dikkat dağınıklığı</string>
+    <string name="type_perclos">Yorgunluk (PERCLOS)</string>
+    <string name="type_yawn">Esneme</string>
+    <string name="type_yawning">Sık esneme</string>
+    <string name="type_no_face">Yüz yok</string>
+    <string name="tag_microsleep">Mikro uyku %1$d</string>
+    <string name="tag_distraction">Dikkat %1$d</string>
+    <string name="tag_perclos">PERCLOS %1$d</string>
+    <string name="tag_yawn">Esneme %1$d</string>
+    <string name="tag_yawning">Sık esneme %1$d</string>
+    <string name="tag_no_face">Yüz yok %1$d</string>
+    <string name="alert_msg_microsleep">Gözler kapalı (mikro uyku)</string>
+    <string name="alert_msg_distraction">Yola bakılmadı (dikkat dağınıklığı)</string>
+    <string name="alert_msg_perclos">Gözler sık kapanıyor (PERCLOS)</string>
+    <string name="alert_msg_yawn">Esneme</string>
+    <string name="alert_msg_yawning">Sık esneme</string>
+    <string name="alert_msg_no_face">Yüz algılanamadı</string>
+
+    <!-- Geçmiş -->
+    <string name="history_title">Sürüş Geçmişi</string>
+    <string name="history_last7">Son 7 gün</string>
+    <string name="history_sum_drives">Sürüş</string>
+    <string name="history_sum_duration">Toplam süre</string>
+    <string name="history_sum_alerts">Uyarı</string>
+    <string name="history_empty">Henüz kayıtlı sürüş yok.
+İzleme ekranında Başlat ile bir sürüş başlatın.</string>
+    <string name="history_today">Bugün, %1$s</string>
+    <string name="history_yesterday">Dün, %1$s</string>
+    <string name="history_ongoing">devam ediyor</string>
+    <string name="history_alert_count">%1$d uyarı</string>
+    <string name="history_no_alerts">Uyarı yok</string>
+    <string name="history_level_line">%1$s · %2$s</string>
+    <string name="history_hidden">%1$d kısa test sürüşü gizlendi (10 sn altı)</string>
+    <string name="history_shown">%1$d kısa test sürüşü gösteriliyor (10 sn altı)</string>
+    <string name="history_show">Göster</string>
+    <string name="history_hide">Gizle</string>
+
+    <!-- Oturum detayı -->
+    <string name="detail_back">Geri</string>
+    <string name="detail_meta">Süre %1$s · EAR eşiği %2$s (%3$s)</string>
+    <string name="detail_calibrated">kalibre</string>
+    <string name="detail_default">varsayılan</string>
+    <string name="detail_fatigue">Yorgunluk skoru</string>
+    <string name="detail_peak">En yüksek %1$s (%2$s) · Ortalama %3$s</string>
+    <string name="detail_alerts">Uyarılar (%1$d)</string>
+    <string name="detail_no_alerts">Bu sürüşte uyarı yok.</string>
+    <string name="detail_timeline">Zaman çizelgesi</string>
+    <string name="detail_alert_list">Uyarı listesi</string>
+    <string name="detail_share_csv">Ölçümleri paylaş (CSV)</string>
+    <string name="detail_delete">Oturumu sil</string>
+    <string name="detail_delete_title">Oturum silinsin mi?</string>
+    <string name="detail_delete_text">Bu sürüşün tüm uyarı ve skor kayıtları kalıcı olarak silinecek.</string>
+    <string name="detail_delete_confirm">Sil</string>
+    <string name="detail_cancel">Vazgeç</string>
+    <string name="detail_not_found">Oturum bulunamadı</string>
+    <string name="detail_csv_missing">CSV dosyası bulunamadı</string>
+    <string name="detail_share_title">Ölçümleri paylaş</string>
+    <string name="legend_critical">Mikro uyku</string>
+    <string name="legend_warning">Uyarı</string>
+    <string name="legend_info">Bilgi</string>
+
+    <!-- Ayarlar -->
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_alerts">Uyarılar</string>
+    <string name="settings_sound">Alarm / bip sesi</string>
+    <string name="settings_vibration">Titreşim</string>
+    <string name="settings_voice">Sesli uyarı (Türkçe)</string>
+    <string name="settings_eye_method">Göz durumu yöntemi</string>
+    <string name="settings_eye_ear">EAR</string>
+    <string name="settings_eye_cnn">CNN</string>
+    <string name="settings_eye_hybrid">Hibrit</string>
+    <string name="settings_eye_hint">Hibrit: ikisi de kapalı derse kapalı; biri çok eminse (EAR &lt; 0,8 × eşik veya CNN &gt; 0,9) tek başına yeter. Seçimden bağımsız olarak üç yöntemin kararı da CSV\'ye yazılır.</string>
+    <string name="settings_advanced">Gelişmiş ayarlar</string>
+    <string name="settings_advanced_hint">Algılama eşikleri. Emin değilseniz varsayılanları kullanın.</string>
+    <string name="settings_calib_factor">Kalibrasyon katsayısı</string>
+    <string name="settings_calib_factor_hint">Eşik = kalibre açık göz EAR × katsayı. Yüksek değer daha hassas.</string>
+    <string name="settings_default_ear">EAR eşiği (kalibrasyonsuz)</string>
+    <string name="settings_default_ear_hint">Kalibrasyon atlanırsa kullanılır.</string>
+    <string name="settings_microsleep">Mikro uyku süresi</string>
+    <string name="settings_perclos">PERCLOS eşiği</string>
+    <string name="settings_perclos_hint">Son 60 sn\'de gözlerin kapalı olduğu sürenin oranı.</string>
+    <string name="settings_mar">Esneme eşiği (MAR)</string>
+    <string name="settings_distraction">Dikkat dağınıklığı süresi</string>
+    <string name="settings_distraction_hint">Hız biliniyorsa hıza göre değişir (3,0 / 2,0 / 1,5 / 1,0 sn).</string>
+    <string name="settings_yaw">Yana bakma sınırı (yaw)</string>
+    <string name="settings_pitch">Aşağı bakma sınırı (pitch)</string>
+    <string name="settings_developer">Geliştirici</string>
+    <string name="settings_low_light">Düşük ışık iyileştirmesi</string>
+    <string name="settings_low_light_hint">Görüntü karanlıksa histogram eşitleme ile kontrastı artırır (gece sürüşü).</string>
+    <string name="settings_overlay">Yüz noktalarını göster</string>
+    <string name="settings_overlay_hint">Geliştirici modunda kamera görüntüsünün üstünde.</string>
+    <string name="settings_debug">Debug modu</string>
+    <string name="settings_debug_hint">Geliştirici panelini gösterir ve her sürüşün ölçümlerini CSV dosyasına kaydeder.</string>
+    <string name="settings_sim_fatigue">Yorgunluk skorunu simüle et</string>
+    <string name="settings_sim_fatigue_hint">Sesli uyarıyı ve mola yeri butonunu masa başında denemek için. Açıkken SİMÜLASYON yazar ve simüle değer kaydedilir.</string>
+    <string name="settings_sim_fatigue_value">Simüle skor</string>
+    <string name="settings_sim_speed">Hızı simüle et</string>
+    <string name="settings_sim_speed_hint">GPS yerine elle hız verir. Araç kullanırken uygulamayı test etmeyin.</string>
+    <string name="settings_sim_speed_value">Simüle hız</string>
+    <string name="settings_reset">Varsayılanlara dön</string>
+    <string name="unit_seconds">%1$s sn</string>
+    <string name="unit_percent">%%%1$d</string>
+    <string name="unit_degrees">%1$d°</string>
+    <string name="unit_kmh">%1$d km/sa</string>
+
+    <!-- Kalibrasyon -->
+    <string name="calib_title">Kalibrasyon</string>
+    <string name="calib_countdown_desc">Telefonu sürüş konumuna yerleştirin ve yola bakar gibi düz ileri bakın.</string>
+    <string name="calib_measuring_desc">Ölçülüyor… Gözlerinizi doğal şekilde açık tutun, başınızı oynatmayın.</string>
+    <string name="calib_skip">Atla (varsayılan eşik)</string>
+    <string name="calib_retry">Tekrar dene</string>
+    <string name="calib_continue_default">Varsayılan eşikle devam et</string>
+
+    <!-- Kamera izni -->
+    <string name="perm_waiting">Kamera izni bekleniyor…</string>
+    <string name="perm_rationale">Sürücü dikkatini izleyebilmek için ön kameraya erişim gerekli.\nGörüntüler yalnızca cihaz üzerinde işlenir, hiçbir yere gönderilmez.</string>
+    <string name="perm_grant">İzin ver</string>
+    <string name="perm_open_settings">Ayarları aç</string>
 </resources>

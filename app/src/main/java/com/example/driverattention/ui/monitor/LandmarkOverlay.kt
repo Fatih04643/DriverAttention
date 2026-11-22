@@ -11,6 +11,7 @@ import com.example.driverattention.detection.FaceFrame
 import kotlin.math.max
 
 import com.example.driverattention.analysis.FaceLandmarkIndices
+import com.example.driverattention.ui.theme.AppColors
 
 /**
  * Yüz landmark noktalarını kamera önizlemesinin üzerine çizer.
@@ -40,9 +41,10 @@ fun LandmarkOverlay(face: FaceFrame, modifier: Modifier = Modifier) {
             if (index in FaceLandmarkIndices.HIGHLIGHTED) highlighted += point else normal += point
         }
 
-        // Tüm yüz ağı: küçük yeşil noktalar
-        drawPoints(normal, PointMode.Points, Color(0xAA00E676), strokeWidth = 3f, cap = StrokeCap.Round)
-        // EAR/MAR için kullanılan noktalar: büyük sarı noktalar
-        drawPoints(highlighted, PointMode.Points, Color(0xFFFFEB3B), strokeWidth = 9f, cap = StrokeCap.Round)
+        // Faz 10: noktalar vurgu renginde (yeşil/sarı sadece sürücü durumu için ayrıldı)
+        // Tüm yüz ağı: küçük yarı saydam noktalar
+        drawPoints(normal, PointMode.Points, AppColors.accent.copy(alpha = 0.55f), strokeWidth = 3f, cap = StrokeCap.Round)
+        // EAR/MAR için kullanılan noktalar: biraz daha büyük ve tam opak
+        drawPoints(highlighted, PointMode.Points, AppColors.accent, strokeWidth = 7f, cap = StrokeCap.Round)
     }
 }

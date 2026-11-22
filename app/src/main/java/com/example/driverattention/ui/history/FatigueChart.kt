@@ -34,18 +34,12 @@ import com.example.driverattention.analysis.AlertLevel
 import com.example.driverattention.analysis.FatigueScoreConstants as C
 import com.example.driverattention.data.FatigueScoreEntity
 import com.example.driverattention.data.SessionWithAlerts
-import com.example.driverattention.ui.monitor.FatigueGreen
-import com.example.driverattention.ui.monitor.FatigueOrange
-import com.example.driverattention.ui.monitor.FatigueRed
-import com.example.driverattention.ui.monitor.FatigueYellow
+import com.example.driverattention.R
+import com.example.driverattention.ui.theme.AppColors
+import com.example.driverattention.ui.theme.AppType
+import androidx.compose.ui.res.stringResource
 
 /** Uyarı seviyesine göre işaret rengi */
-private fun AlertLevel.markerColor(): Color = when (this) {
-    AlertLevel.CRITICAL -> Color(0xFFFF1744)
-    AlertLevel.WARNING -> Color(0xFFFF9100)
-    AlertLevel.INFO -> Color(0xFF448AFF)
-    AlertLevel.NONE -> Color.Gray
-}
 
 /**
  * Yorgunluk skoru–zaman grafiği (Compose Canvas, ek kütüphane yok).
@@ -78,10 +72,10 @@ fun FatigueChart(item: SessionWithAlerts, modifier: Modifier = Modifier) {
 
         // ---- Seviye bölgeleri ----
         listOf(
-            0f to C.MILD_THRESHOLD to FatigueGreen,
-            C.MILD_THRESHOLD to C.TIRED_THRESHOLD to FatigueYellow,
-            C.TIRED_THRESHOLD to C.VERY_TIRED_THRESHOLD to FatigueOrange,
-            C.VERY_TIRED_THRESHOLD to 100f to FatigueRed,
+            0f to C.MILD_THRESHOLD to AppColors.ok.main,
+            C.MILD_THRESHOLD to C.TIRED_THRESHOLD to AppColors.mild.main,
+            C.TIRED_THRESHOLD to C.VERY_TIRED_THRESHOLD to AppColors.warn.main,
+            C.VERY_TIRED_THRESHOLD to 100f to AppColors.critical.main,
         ).forEach { (range, color) ->
             val (from, to) = range
             drawRect(
@@ -123,7 +117,7 @@ fun FatigueChart(item: SessionWithAlerts, modifier: Modifier = Modifier) {
             val level = alert.type.toAlertType()?.level ?: AlertLevel.NONE
             val x = xOf(alert.timestamp)
             drawLine(
-                color = level.markerColor().copy(alpha = 0.6f),
+                color = level.markColor().copy(alpha = 0.6f),
                 start = Offset(x, 0f),
                 end = Offset(x, plotH),
                 strokeWidth = 1.5.dp.toPx(),
@@ -140,7 +134,7 @@ fun FatigueChart(item: SessionWithAlerts, modifier: Modifier = Modifier) {
             val score = interpolateScore(scores, alert.timestamp) ?: return@forEach
             val center = Offset(xOf(alert.timestamp), yOf(score))
             drawCircle(Color.White, radius = 5.dp.toPx(), center = center)
-            drawCircle(level.markerColor(), radius = 3.5.dp.toPx(), center = center)
+            drawCircle(level.markColor(), radius = 3.5.dp.toPx(), center = center)
         }
     }
 }
@@ -181,9 +175,9 @@ internal fun interpolateScore(scores: List<FatigueScoreEntity>, timestamp: Long)
 @Composable
 fun FatigueChartLegend() {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        LegendDot(AlertLevel.CRITICAL.markerColor(), "Mikro uyku")
-        LegendDot(AlertLevel.WARNING.markerColor(), "Uyarı")
-        LegendDot(AlertLevel.INFO.markerColor(), "Bilgi")
+        LegendDot(AlertLevel.CRITICAL.markColor(), stringResource(R.string.legend_critical))
+        LegendDot(AlertLevel.WARNING.markColor(), stringResource(R.string.legend_warning))
+        LegendDot(AlertLevel.INFO.markColor(), stringResource(R.string.legend_info))
     }
 }
 
@@ -192,7 +186,7 @@ private fun LegendDot(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).background(color, CircleShape))
         Spacer(Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall)
+        Text(label, style = AppType.labelSmall, color = AppColors.textMuted)
     }
 }
 

@@ -18,26 +18,6 @@ import com.example.driverattention.analysis.AlertType
 import com.example.driverattention.analysis.FatigueLevel
 import java.util.Locale
 
-/** Ekranda gösterilecek kısa uyarı metni */
-fun AlertType.displayMessage(): String = when (this) {
-    AlertType.MICROSLEEP -> "UYANIN! Gözleriniz kapalı"
-    AlertType.DISTRACTION -> "Dikkat! Yola odaklanın"
-    AlertType.FATIGUE_PERCLOS -> "Yorgunluk belirtisi — mola verin"
-    AlertType.YAWN -> "Esneme algılandı"
-    AlertType.FATIGUE_YAWNING -> "Sık esniyorsunuz — mola verin"
-    AlertType.NO_FACE -> "Yüz algılanamıyor"
-}
-
-/** Geçmiş ekranındaki sayaçlar için kısa ad */
-fun AlertType.shortLabel(): String = when (this) {
-    AlertType.MICROSLEEP -> "Mikro uyku"
-    AlertType.DISTRACTION -> "Dikkat dağınıklığı"
-    AlertType.FATIGUE_PERCLOS -> "Yorgunluk (PERCLOS)"
-    AlertType.YAWN -> "Esneme"
-    AlertType.FATIGUE_YAWNING -> "Sık esneme"
-    AlertType.NO_FACE -> "Yüz yok"
-}
-
 /** Sesli (TextToSpeech) uyarı metni; null = sadece bip */
 private fun AlertType.spokenMessage(): String? = when (this) {
     AlertType.MICROSLEEP, AlertType.DISTRACTION -> "Dikkat! Lütfen yola odaklanın."
@@ -64,7 +44,7 @@ class AlertManager(context: Context) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    // İki ton üreteci (Faz 8): normal alarm %80, otoyol hızında (> 100 km/s) %100 ve daha uzun.
+    // İki ton üreteci (Faz 8): normal alarm %80, otoyol hızında (> 100 km/sa) %100 ve daha uzun.
     // Sistemin alarm ses ayarına dokunmuyoruz; fark ton üretecinin kendi seviyesinden gelir.
     private val toneGenerator: ToneGenerator? = createTone(NORMAL_TONE_VOLUME)
     private val loudToneGenerator: ToneGenerator? = createTone(ToneGenerator.MAX_VOLUME)
@@ -121,17 +101,18 @@ class AlertManager(context: Context) {
     }
 
     private fun playCritical(type: AlertType, louder: Boolean) {
+        // Ton kısa tutulur: sürücü önce dikkat çekici sesi duyar, hemen ardından NE yapması
+        // gerektiğini söyleyen cümleyi. (Önceden ton 1.5 sn sürüyordu ve cümle gözler
+        // kapandıktan ~3 sn sonra başlıyordu; şimdi ~2.3 sn sonra.)
+        val toneMs = if (louder) CRITICAL_TONE_LOUD_MS else CRITICAL_TONE_MS
         if (soundEnabled) {
-            if (louder) {
-                loudToneGenerator?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 2_500)
-            } else {
-                toneGenerator?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 1_500)
-            }
+            val generator = if (louder) loudToneGenerator else toneGenerator
+            generator?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, toneMs)
         }
         // Güçlü titreşim: 3 uzun darbe
         vibrate(longArrayOf(0, 500, 150, 500, 150, 500), intArrayOf(0, 255, 0, 255, 0, 255))
-        // Sesli uyarı alarm tonu bittikten sonra (üst üste binmesin)
-        val delay = if (louder) 2_600L else 1_600L
+        // Sesli uyarı alarm tonu biter bitmez (üst üste binmesin diye 100 ms ara)
+        val delay = toneMs + 100L
         type.spokenMessage()?.let { msg -> mainHandler.postDelayed({ speak(msg) }, delay) }
     }
 
@@ -201,5 +182,7 @@ class AlertManager(context: Context) {
     companion object {
         private const val TAG = "AlertManager"
         private const val NORMAL_TONE_VOLUME = 80
+        private const val CRITICAL_TONE_MS = 700        // kritik alarm tonu (normal)
+        private const val CRITICAL_TONE_LOUD_MS = 1_200 // > 100 km/sa: daha yüksek ve biraz daha uzun
     }
 }

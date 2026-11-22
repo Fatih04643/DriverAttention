@@ -33,7 +33,7 @@ data class SpeedReading(val kmh: Float?, val source: SpeedSource) {
  * GPS'ten araç hızını okur (Google Play Services "Fused Location Provider").
  *
  * - Saniyede bir konum güncellemesi istenir (yüksek doğruluk = GPS).
- * - Location.speed m/s cinsindendir → × 3.6 ile km/s'e çevrilir.
+ * - Location.speed m/s cinsindendir → × 3.6 ile km/sa'e çevrilir.
  * - Ölçümler SpeedTracker'da son 3 ölçümün medyanıyla yumuşatılır; 5 sn güncelleme gelmezse
  *   (tünel, kapalı otopark) hız "bilinmiyor" olur ve uygulama Faz 4 davranışına döner.
  *
