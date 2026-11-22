@@ -59,7 +59,9 @@ import com.example.driverattention.analysis.FatigueScore
 import com.example.driverattention.analysis.FatigueScoreConstants as C
 import com.example.driverattention.analysis.SpeedBand
 import com.example.driverattention.camera.CameraPreview
+import com.example.driverattention.ui.nameRes
 import com.example.driverattention.ui.theme.AppColors
+import com.example.driverattention.ui.theme.colors
 import com.example.driverattention.ui.theme.AppType
 
 private val PillBg = Color(0x99000000)
@@ -146,15 +148,41 @@ fun DeveloperModeScreen(state: MonitorUiState, viewModel: MonitorViewModel) {
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.CameraPills(state: MonitorUiState) {
     val status = statusContent(state)
-    // Sol üst: durum + yorgunluk
-    Row(Modifier.align(Alignment.TopStart).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Pill {
-            Box(Modifier.size(8.dp).background(status.colors.main, CircleShape))
-            Spacer(Modifier.width(6.dp))
-            Text(status.title, style = AppType.labelSmall, color = AppColors.text)
+    // Sol üst: durum + yorgunluk; altında o an TESPİT EDİLEN her durum kendi adıyla.
+    // Araç dururken (Faz 8) tespit edilip uyarısı susturulanlar "(susturuldu)" olarak gösterilir —
+    // böylece masa başında GPS 0 km/sa iken de esnemenin algılandığı görülebilir.
+    Column(
+        Modifier.align(Alignment.TopStart).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill {
+                Box(Modifier.size(8.dp).background(status.colors.main, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text(status.title, style = AppType.labelSmall, color = AppColors.text)
+            }
+            state.fatigue?.let {
+                Pill { Text(stringResource(R.string.dev_fatigue_pill, "%.0f".format(it.score)), style = AppType.labelSmall, color = AppColors.text) }
+            }
         }
-        state.fatigue?.let {
-            Pill { Text(stringResource(R.string.dev_fatigue_pill, "%.0f".format(it.score)), style = AppType.labelSmall, color = AppColors.text) }
+        val s = state.status
+        if (state.mode == MonitorMode.MONITORING && s != null) {
+            s.detectedConditions.sortedByDescending { it.level }.forEach { type ->
+                val suppressed = type !in s.activeConditions
+                Pill {
+                    Box(
+                        Modifier.size(8.dp).background(
+                            if (suppressed) AppColors.textMuted else type.level.colors().main, CircleShape,
+                        ),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(type.nameRes()) + if (suppressed) stringResource(R.string.dev_suppressed) else "",
+                        style = AppType.labelSmall,
+                        color = if (suppressed) AppColors.textMuted else AppColors.text,
+                    )
+                }
+            }
         }
     }
     // Sağ üst: FPS · işlemci

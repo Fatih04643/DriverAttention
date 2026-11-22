@@ -28,6 +28,7 @@ data class EngineOutput(
  * değildir. Bu yüzden her koşul için "ne zamandan beri sürüyor?" zaman damgası tutulur ve
  * koşul belirlenen süreyi aştığında uyarı verilir:
  *   - Mikro uyku      : EAR < eşik, ≥ 1.5 sn kesintisiz            → KRİTİK
+ *                       (esneme sırasındaki göz kapanması sayılmaz)
  *   - Yorgunluk       : PERCLOS ≥ %15 (60 sn pencere)              → UYARI
  *   - Esneme          : MAR > 0.6, ≥ 1 sn; 5 dk'da ≥ 3 → yorgunluk → UYARI
  *   - Dikkat dağınıklığı: |yaw| > 30° veya pitch < -20°, ≥ 2 sn    → UYARI
@@ -98,12 +99,21 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
             // ---- 1) Mikro uyku: gözler kesintisiz kapalı mı? ----
             val eyesClosedNow = eyesClosed ?: (metrics.ear < config.earThreshold)
             perclosTracker.add(t, eyesClosedNow)
-            if (eyesClosedNow) {
+
+            // Esneme sırasında gözlerin kapanması bir refleks; mikro uyku değildir.
+            // Ağız esneme eşiğinin üzerinde açıkken (en fazla ~6 sn) mikro uyku sayacı çalışmaz.
+            // Ağız kapanınca sayaç SIFIRDAN başlar: gözler esnemeden sonra da 1,5 sn kapalı
+            // kalırsa mikro uyku yine verilir.
+            val mouthOpenStart = mouthOpenSince ?: t
+            val yawningNow = metrics.mar > config.marThreshold &&
+                t - mouthOpenStart <= config.yawnMicrosleepSuppressMaxMs
+
+            if (eyesClosedNow && !yawningNow) {
                 if (eyesClosedSince == null) eyesClosedSince = t
                 eyesClosedMs = t - eyesClosedSince!!
                 if (eyesClosedMs >= config.microSleepMs) active += AlertType.MICROSLEEP
             } else {
-                eyesClosedSince = null // göz açıldı: sayaç baştan başlar
+                eyesClosedSince = null // göz açıldı (ya da esneniyor): sayaç baştan başlar
             }
 
             // ---- 2) PERCLOS: son 60 sn'de kapalı kare oranı ----

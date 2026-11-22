@@ -19,6 +19,10 @@ data class DetectionConfig(
     val yawnMinMs: Long = 1_000,
     val yawnCountWindowMs: Long = 5 * 60_000,
     val yawnsForFatigue: Int = 3,
+    // Esnerken gözlerin kapanması doğaldır; ağız esneme eşiğinin üzerinde açıkken göz kapanması
+    // mikro uyku sayılmaz. Bir esneme en fazla bu kadar sürer (tipik 4–7 sn): ağız daha uzun
+    // açık kalırsa bastırma biter (uyuyan birinin çenesi düşmüş olabilir — kaçırmayalım).
+    val yawnMicrosleepSuppressMaxMs: Long = 6_000,
 
     // --- Dikkat dağınıklığı ---
     val yawLimitDeg: Float = 30f,        // |yaw| bunu aşarsa yana bakıyor

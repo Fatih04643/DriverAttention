@@ -81,7 +81,8 @@
     <string name="dev_fatigue_pill">Yorgunluk %1$s</string>
     <string name="dev_fps">%1$s FPS · %2$s</string>
     <string name="dev_points_light">%1$d nokta · ışık %2$s</string>
-    <string name="dev_low_light"> ☾</string>
+    <string name="dev_low_light">\u0020☾</string>
+    <string name="dev_suppressed">\u0020(susturuldu)</string>
     <string name="dev_left">Sol</string>
     <string name="dev_right">Sağ</string>
     <string name="dev_eye_decision">Göz kararı · CNN %1$s ms</string>
