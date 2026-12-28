@@ -199,27 +199,26 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             ) { v -> viewModel.update { it.copy(showOverlay = v) } }
             SwitchSetting(
                 stringResource(R.string.settings_debug), s.debugMode, stringResource(R.string.settings_debug_hint),
-            ) { v -> viewModel.update { it.withDebugMode(v) } }
-            // Simülasyonlar sadece debug modunda (masa başı test araçları)
-            if (s.debugMode) {
-                SwitchSetting(
-                    stringResource(R.string.settings_sim_fatigue), s.simulateFatigue, stringResource(R.string.settings_sim_fatigue_hint),
-                ) { v -> viewModel.update { it.copy(simulateFatigue = v) } }
-                if (s.simulateFatigue) {
-                    SliderSetting(
-                        stringResource(R.string.settings_sim_fatigue_value), s.simulatedFatigueScore, 0f..100f, steps = 19,
-                        format = { "%d".format(it.roundToInt()) },
-                    ) { v -> viewModel.update { it.copy(simulatedFatigueScore = v) } }
-                }
-                SwitchSetting(
-                    stringResource(R.string.settings_sim_speed), s.simulateSpeed, stringResource(R.string.settings_sim_speed_hint),
-                ) { v -> viewModel.update { it.copy(simulateSpeed = v) } }
-                if (s.simulateSpeed) {
-                    SliderSetting(
-                        stringResource(R.string.settings_sim_speed_value), s.simulatedSpeedKmh, 0f..150f, steps = 29,
-                        format = { kmhText(it.roundToInt()) },
-                    ) { v -> viewModel.update { it.copy(simulatedSpeedKmh = v) } }
-                }
+            ) { v -> viewModel.update { it.copy(debugMode = v) } }
+            // Simülasyonlar (masa başı test) debug modundan bağımsız: anahtarları hep görünür, böylece
+            // açık olan bir simülasyon gizli kalmaz. Uygulama yeniden açılınca kapanırlar.
+            SwitchSetting(
+                stringResource(R.string.settings_sim_fatigue), s.simulateFatigue, stringResource(R.string.settings_sim_fatigue_hint),
+            ) { v -> viewModel.update { it.copy(simulateFatigue = v) } }
+            if (s.simulateFatigue) {
+                SliderSetting(
+                    stringResource(R.string.settings_sim_fatigue_value), s.simulatedFatigueScore, 0f..100f, steps = 19,
+                    format = { "%d".format(it.roundToInt()) },
+                ) { v -> viewModel.update { it.copy(simulatedFatigueScore = v) } }
+            }
+            SwitchSetting(
+                stringResource(R.string.settings_sim_speed), s.simulateSpeed, stringResource(R.string.settings_sim_speed_hint),
+            ) { v -> viewModel.update { it.copy(simulateSpeed = v) } }
+            if (s.simulateSpeed) {
+                SliderSetting(
+                    stringResource(R.string.settings_sim_speed_value), s.simulatedSpeedKmh, 0f..150f, steps = 29,
+                    format = { kmhText(it.roundToInt()) },
+                ) { v -> viewModel.update { it.copy(simulatedSpeedKmh = v) } }
             }
         }
 

@@ -218,10 +218,10 @@
     <string name="settings_debug">Debug modu</string>
     <string name="settings_debug_hint">Geliştirici panelini gösterir ve her sürüşün ölçümlerini CSV dosyasına kaydeder.</string>
     <string name="settings_sim_fatigue">Yorgunluk skorunu simüle et</string>
-    <string name="settings_sim_fatigue_hint">Sesli uyarıyı ve mola yeri butonunu masa başında denemek için. Açıkken SİMÜLASYON yazar ve simüle değer kaydedilir.</string>
+    <string name="settings_sim_fatigue_hint">Sesli uyarıyı ve mola yeri butonunu masa başında denemek için. Açıkken SİMÜLASYON yazar ve simüle değer kaydedilir. Uygulama yeniden açılınca kapanır.</string>
     <string name="settings_sim_fatigue_value">Simüle skor</string>
     <string name="settings_sim_speed">Hızı simüle et</string>
-    <string name="settings_sim_speed_hint">GPS yerine elle hız verir. Araç kullanırken uygulamayı test etmeyin.</string>
+    <string name="settings_sim_speed_hint">GPS yerine elle hız verir. Araç kullanırken uygulamayı test etmeyin. Uygulama yeniden açılınca kapanır.</string>
     <string name="settings_sim_speed_value">Simüle hız</string>
     <string name="settings_reset">Varsayılanlara dön</string>
     <string name="unit_seconds">%1$s sn</string>

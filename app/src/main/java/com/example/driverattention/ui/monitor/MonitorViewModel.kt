@@ -201,6 +201,8 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
         // Ayarlar değiştikçe (Ayarlar ekranı) eşikleri ve uyarı seçeneklerini uygula
         viewModelScope.launch {
+            // Önceki kullanımdan açık kalmış simülasyon gerçek sürüşe taşınmasın
+            settingsRepository.update { it.withoutSimulations() }
             settingsRepository.settings.collect { applySettings(it) }
         }
     }
@@ -280,7 +282,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 MonitorMode.MONITORING -> {
                     watchdog.onFrame(SystemClock.uptimeMillis())
                     // ---- Hız (Faz 8): simülasyon açıksa elle verilen hız, değilse GPS ----
-                    val speed = if (settings.speedSimulationActive) {
+                    val speed = if (settings.simulateSpeed) {
                         SpeedReading(settings.simulatedSpeedKmh, SpeedSource.SIMULATED)
                     } else {
                         speedProvider.current(frame.timestampMs)
@@ -327,7 +329,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                         // Araç dururken esneme uyarılmaz ama skora yine sayılır ("kaydedilir")
                         yawnActive = AlertType.YAWN in output.status.detectedConditions,
                         distractionActive = AlertType.DISTRACTION in output.status.activeConditions,
-                        overrideScore = if (settings.fatigueSimulationActive) settings.simulatedFatigueScore else null,
+                        overrideScore = if (settings.simulateFatigue) settings.simulatedFatigueScore else null,
                     )
                     fatigue.announcement?.let { alertManager.announceFatigue(it) }
                     val lastSave = lastScoreSaveMs

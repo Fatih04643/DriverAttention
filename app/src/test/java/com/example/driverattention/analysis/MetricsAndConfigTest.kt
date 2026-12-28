@@ -207,14 +207,13 @@ class MetricsAndConfigTest {
     // ---- Simülasyon güvenliği ----
 
     @Test
-    fun simulations_workOnlyInDebugMode_andDoNotComeBack() {
-        val on = AppSettings(debugMode = true, simulateSpeed = true, simulateFatigue = true)
-        assertTrue(on.speedSimulationActive && on.fatigueSimulationActive)
-        // Eski kurulumda kayıtlı kalmış durum: debug kapalı ama simülasyon anahtarı açık
-        val stale = on.copy(debugMode = false)
-        assertTrue(!stale.speedSimulationActive && !stale.fatigueSimulationActive)
-        // Kapatıp yeniden açınca simülasyonlar kapalı gelmeli
-        val reopened = on.withDebugMode(false).withDebugMode(true)
-        assertTrue(!reopened.simulateSpeed && !reopened.simulateFatigue)
+    fun simulations_areClearedOnAppStart_otherSettingsKept() {
+        for (debug in listOf(true, false)) {
+            val left = AppSettings(
+                debugMode = debug, microSleepSec = 2f,
+                simulateSpeed = true, simulatedSpeedKmh = 0f, simulateFatigue = true, simulatedFatigueScore = 85f,
+            )
+            assertEquals(left.copy(simulateSpeed = false, simulateFatigue = false), left.withoutSimulations())
+        }
     }
 }

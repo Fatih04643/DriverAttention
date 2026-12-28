@@ -40,25 +40,20 @@ data class AppSettings(
     val showOverlay: Boolean = true,
     // Varsayılan kapalı: sıradan kullanıcı teknik paneli görmesin, ölçümleri haberi olmadan kaydedilmesin
     val debugMode: Boolean = false, // FPS/ölçüm paneli + CSV kaydı
-    // Debug: yorgunluk skorunu elle ayarla (sesli uyarı / mola butonu masa başında denensin diye)
+    // Yorgunluk skorunu elle ayarla (sesli uyarı / mola butonu masa başında denensin diye)
     val simulateFatigue: Boolean = false,
     val simulatedFatigueScore: Float = 50f,
-    // Debug (Faz 8): GPS yerine elle hız. Araç kullanırken test YAPILMAMALI; her şey masa başında.
+    // Faz 8: GPS yerine elle hız. Araç kullanırken test YAPILMAMALI; her şey masa başında.
     val simulateSpeed: Boolean = false,
     val simulatedSpeedKmh: Float = 50f,
 ) {
     /**
-     * Simülasyonlar yalnızca debug modu açıkken etkilidir. Debug kapanınca anahtarları ekrandan
-     * kaybolur; arka planda çalışmaya devam etselerdi (ör. simüle hız 0) mikro uyku alarmı
-     * araç giderken bile sessiz kalırdı.
+     * Simülasyonları kapatır; uygulama her yeniden açıldığında çağrılır. Simülasyon debug
+     * modundan bağımsızdır (sürüş ekranı da masa başında denenebilsin), ama açık UNUTULMAMALI:
+     * ör. simüle hız 0'da kalırsa mikro uyku alarmı araç giderken bile sessiz olurdu.
+     * Seçilen simüle değerler korunur, sadece anahtarlar kapanır.
      */
-    val speedSimulationActive: Boolean get() = debugMode && simulateSpeed
-    val fatigueSimulationActive: Boolean get() = debugMode && simulateFatigue
-
-    /** Debug modunu açar/kapatır; kapatırken simülasyonları da kapatır (tekrar açınca geri gelmesin) */
-    fun withDebugMode(enabled: Boolean): AppSettings =
-        if (enabled) copy(debugMode = true)
-        else copy(debugMode = false, simulateSpeed = false, simulateFatigue = false)
+    fun withoutSimulations(): AppSettings = copy(simulateSpeed = false, simulateFatigue = false)
 
     /** Kalibrasyon sonucunu da hesaba katarak karar motoru yapılandırmasını üretir */
     fun toDetectionConfig(calibration: CalibrationResult?) = DetectionConfig(
