@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.driverattention.R
 import com.example.driverattention.analysis.EyeStateMethod
+import com.example.driverattention.analysis.FatigueLevel
 import com.example.driverattention.analysis.FatigueScore
 import com.example.driverattention.analysis.FatigueScoreConstants as C
 import com.example.driverattention.analysis.SpeedBand
@@ -116,6 +117,12 @@ fun DeveloperModeScreen(state: MonitorUiState, viewModel: MonitorViewModel) {
                     .background(AppColors.border, CircleShape),
             )
             PanelHeader(state, expanded, onToggle = { expanded = !expanded })
+            // Çok yorgun (skor ≥ 80): "Mola yeri bul". Sürüş modundakiyle aynı koşul; kaydırılan
+            // bölümün dışında durur ki sesli "mola verin" uyarısıyla birlikte hemen görünsün.
+            if (state.mode == MonitorMode.MONITORING && state.fatigue?.level == FatigueLevel.VERY_TIRED) {
+                RestStopButton()
+                Spacer(Modifier.height(10.dp))
+            }
             // Başlat / Sürüşü bitir / Kalibre et — panel küçükken de erişilebilir
             ControlButtons(state, viewModel)
             Spacer(Modifier.height(12.dp))
