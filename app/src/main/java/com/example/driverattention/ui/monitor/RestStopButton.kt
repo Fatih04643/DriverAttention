@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +39,7 @@ import com.example.driverattention.analysis.FatigueLevel
 import com.example.driverattention.analysis.FatigueScore
 import com.example.driverattention.analysis.FatigueScoreConstants as C
 import com.example.driverattention.ui.theme.AppColors
+import com.example.driverattention.ui.theme.AppType
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -54,14 +54,14 @@ import kotlin.math.sin
 @Composable
 fun RestStopButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    // Çok yorgun (80+) seviyesinin renkleri: koyu kırmızı zemin, kırmızı kenarlık
+    // Vurgu rengi (camgöbeği): kırmızı yalnızca sürücünün durumunu anlatır, bu ise dokunulacak bir
+    // öneri. Ayrıca hemen altındaki kırmızı "Sürüşü bitir" butonuyla karışmaz.
     Button(
         onClick = { openRestStopSearch(context) },
-        modifier = modifier.fillMaxWidth().height(52.dp),
+        modifier = modifier.fillMaxWidth().height(56.dp),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, AppColors.critical.main),
-        colors = ButtonDefaults.buttonColors(containerColor = AppColors.critical.bg, contentColor = AppColors.critical.text),
-    ) { Text(stringResource(R.string.find_rest_stop), fontWeight = FontWeight.Bold) }
+        colors = ButtonDefaults.buttonColors(containerColor = AppColors.accent, contentColor = AppColors.bg),
+    ) { Text(stringResource(R.string.find_rest_stop), style = AppType.button) }
 }
 
 /** Harita uygulamasında yakındaki dinlenme tesislerini açar (kritik uyarı katmanı da kullanır) */
