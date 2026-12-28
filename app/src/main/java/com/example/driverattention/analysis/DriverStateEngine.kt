@@ -32,6 +32,7 @@ data class EngineOutput(
  *   - Yorgunluk       : PERCLOS ≥ %15 (60 sn pencere)              → UYARI
  *   - Esneme          : MAR > 0.6, ≥ 1 sn; 5 dk'da ≥ 3 → yorgunluk → UYARI
  *   - Dikkat dağınıklığı: |yaw| > 30° veya pitch < -20°, ≥ 2 sn    → UYARI
+ *                       (baş yana dönükken yüz kaybolursa süre devam eder)
  *   - Yüz yok         : ≥ 3 sn                                     → BİLGİ
  *
  * Hıza duyarlılık (Faz 8): [update]'e verilen [SpeedRules] dikkat dağınıklığı süresini
@@ -57,6 +58,7 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
     private var mouthOpenSince: Long? = null
     private var distractedSince: Long? = null
     private var noFaceSince: Long? = null
+    private var turnedAtLastFace = false // yüzün görüldüğü son karede baş yana/aşağı dönük müydü?
 
     private var currentYawnCounted = false     // aynı esneme iki kez sayılmasın
     private val yawnTimes = ArrayDeque<Long>() // son 5 dk'daki esnemeler
@@ -87,12 +89,28 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
         if (metrics == null) {
             // ---- Yüz yok ----
             if (noFaceSince == null) noFaceSince = t
-            if (t - noFaceSince!! >= config.noFaceMs) active += AlertType.NO_FACE
-            // Yüz yokken göz/ağız/baş süreleri anlamsız: sıfırla
+            val lostMs = t - noFaceSince!!
+
+            // Yüz neden kayboldu? Baş çok yana dönünce (~60°) MediaPipe yüzü göremez. Son görülen
+            // karede baş zaten dönükse sürücü hâlâ yola bakmıyordur: dikkat dağınıklığı süresi
+            // SIFIRLANMAZ, saymaya devam eder. (Sıfırlansaydı en tehlikeli bakış uyarısız kalırdı.)
+            val turnedAway = turnedAtLastFace && lostMs <= config.faceLostTurnedMaxMs
+            if (turnedAway) {
+                if (distractedSince == null) distractedSince = t
+                val requiredMs = speedRules.distractionMs ?: config.distractionMs
+                if (t - distractedSince!! >= requiredMs) active += AlertType.DISTRACTION
+            } else {
+                distractedSince = null
+            }
+            // Nedenini bildiğimiz kayıpta "yola bakın" yeterli; ayrıca "yüz yok" denmez.
+            // Araç dururken dikkat uyarısı kapalı olduğundan "yüz yok" bilgisi korunur.
+            val coveredByDistraction = turnedAway && speedRules.distractionAlerts
+            if (lostMs >= config.noFaceMs && !coveredByDistraction) active += AlertType.NO_FACE
+
+            // Yüz yokken göz/ağız süreleri anlamsız: sıfırla
             eyesClosedSince = null
             mouthOpenSince = null
             currentYawnCounted = false
-            distractedSince = null
         } else {
             noFaceSince = null
 
@@ -151,6 +169,9 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
             } else {
                 distractedSince = null
             }
+            // Yüz bir sonraki karede kaybolursa kullanılacak
+            turnedAtLastFace = lookingAway ||
+                (pose != null && abs(pose.yaw - config.baselineYawDeg) > config.faceLostTurnedYawDeg)
         }
 
         // ---- 5) Sık esneme → yorgunluk ----
@@ -210,6 +231,7 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
         mouthOpenSince = null
         distractedSince = null
         noFaceSince = null
+        turnedAtLastFace = false
         currentYawnCounted = false
         yawnTimes.clear()
         lastAlertAt.clear()

@@ -28,6 +28,12 @@ data class DetectionConfig(
     val yawLimitDeg: Float = 30f,        // |yaw| bunu aşarsa yana bakıyor
     val pitchDownLimitDeg: Float = -20f, // pitch bunun altındaysa aşağı bakıyor
     val distractionMs: Long = 2_000,
+    // Baş ~60°'den fazla dönünce yüz artık tespit edilemez. Yüz kaybolmadan hemen önce baş en az
+    // bu kadar yana dönükse "hâlâ yana bakıyor" sayılır. 30°'den küçük: hızlı dönüşte 5 karelik
+    // ortalama gerçek açının gerisinde kalır (telefonda son görülen değer 26–28° ölçüldü).
+    val faceLostTurnedYawDeg: Float = 20f,
+    // Yüz bu süreden uzun görünmezse sürücü muhtemelen kamerada değildir → "yüz yok"
+    val faceLostTurnedMaxMs: Long = 10_000,
     // Kalibrasyonda ölçülen "düz bakış" açıları. Telefon yüzün altında/yanında durduğunda
     // düz bakış 0° çıkmaz; açılar bu referansa göre değerlendirilir.
     val baselineYawDeg: Float = 0f,
