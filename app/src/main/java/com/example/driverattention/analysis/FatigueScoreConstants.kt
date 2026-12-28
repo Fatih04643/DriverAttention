@@ -49,6 +49,9 @@ object FatigueScoreConstants {
     const val TIRED_THRESHOLD = 60f
     const val VERY_TIRED_THRESHOLD = 80f
 
+    /** İki kare arası bundan uzunsa akış kopmuştur; yarım kalan göz kapanması ölçülemez */
+    const val FRAME_GAP_RESET_MS = 2_000L
+
     // ---- Uyarı ve kayıt ----
     const val ANNOUNCE_COOLDOWN_MS = 10 * 60_000L // sesli uyarı 10 dk'da en fazla 1 kez
     const val SAVE_INTERVAL_MS = 10_000L          // veritabanına 10 sn'de bir kayıt

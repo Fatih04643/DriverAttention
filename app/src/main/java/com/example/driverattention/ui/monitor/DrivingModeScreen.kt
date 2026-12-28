@@ -125,7 +125,10 @@ private fun TopRow(state: MonitorUiState) {
             Text(formatElapsed(rememberElapsedMs(state.drivingStartedAt)), style = AppType.timer, color = AppColors.text)
         }
         when (state.mode) {
-            MonitorMode.MONITORING -> StatusPill(R.string.pill_monitoring, AppColors.ok)
+            // Arıza varken yeşil "İzleniyor" yazmak yanıltıcı olur
+            MonitorMode.MONITORING ->
+                if (state.fault != null) StatusPill(R.string.pill_fault, AppColors.warn)
+                else StatusPill(R.string.pill_monitoring, AppColors.ok)
             MonitorMode.STOPPED -> StatusPill(R.string.pill_stopped, AppColors.neutral)
             MonitorMode.CALIBRATING -> StatusPill(
                 R.string.pill_calibrating,
@@ -193,6 +196,7 @@ private fun CameraCard(state: MonitorUiState, viewModel: MonitorViewModel) {
             analysisExecutor = viewModel.analysisExecutor,
             analyzer = viewModel.frameAnalyzer,
             modifier = Modifier.fillMaxSize(),
+            onCameraReady = viewModel::onCameraReady,
         )
         if (face != null && face.hasFace) {
             FaceCornerFrame(face, frameColor, Modifier.fillMaxSize())
@@ -274,6 +278,17 @@ internal data class StatusContent(
 
 @Composable
 internal fun statusContent(state: MonitorUiState): StatusContent {
+    // Sistem arızası her şeyden önce gelir: izleme çalışmıyorken "Dikkatli" ya da "Hazır" denmez
+    state.fault?.let { fault ->
+        val desc = when (fault) {
+            MonitorFault.MODEL -> R.string.status_fault_model_desc
+            MonitorFault.CAMERA -> R.string.status_fault_camera_desc
+            MonitorFault.NO_FRAMES -> R.string.status_fault_no_frames_desc
+        }
+        return StatusContent(
+            stringResource(R.string.status_fault_title), stringResource(desc), AppColors.warn, StatusIcon.ALERT,
+        )
+    }
     if (state.mode == MonitorMode.CALIBRATING) {
         return StatusContent(
             stringResource(R.string.status_calibrating_title), stringResource(R.string.status_calibrating_desc),

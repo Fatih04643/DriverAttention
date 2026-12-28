@@ -28,7 +28,8 @@ data class EngineOutput(
  * değildir. Bu yüzden her koşul için "ne zamandan beri sürüyor?" zaman damgası tutulur ve
  * koşul belirlenen süreyi aştığında uyarı verilir:
  *   - Mikro uyku      : EAR < eşik, ≥ 1.5 sn kesintisiz            → KRİTİK
- *                       (esneme sırasındaki göz kapanması sayılmaz)
+ *                       (esneme sırasındaki göz kapanması sayılmaz;
+ *                       gözler kapalıyken yüz kaybolursa süre devam eder)
  *   - Yorgunluk       : PERCLOS ≥ %15 (60 sn pencere)              → UYARI
  *   - Esneme          : MAR > 0.6, ≥ 1 sn; 5 dk'da ≥ 3 → yorgunluk → UYARI
  *   - Dikkat dağınıklığı: |yaw| > 30° veya pitch < -20°, ≥ 2 sn    → UYARI
@@ -59,6 +60,8 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
     private var distractedSince: Long? = null
     private var noFaceSince: Long? = null
     private var turnedAtLastFace = false // yüzün görüldüğü son karede baş yana/aşağı dönük müydü?
+    private var closedMsAtLastFace = 0L  // yüzün görüldüğü son karede gözler ne zamandır kapalıydı?
+    private var lastUpdateMs: Long? = null
 
     private var currentYawnCounted = false     // aynı esneme iki kez sayılmasın
     private val yawnTimes = ArrayDeque<Long>() // son 5 dk'daki esnemeler
@@ -81,6 +84,12 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
         val active = mutableSetOf<AlertType>()
         var eyesClosedMs = 0L
 
+        // Kare akışı kesildiyse (uygulama arka plandaydı, kamera durdu) aradaki süreyi bilmiyoruz.
+        // Sayaçlar sürseydi geri dönüşteki tek bir kırpma "60 sn'dir kapalı" sanılıp alarm çalardı.
+        val previous = lastUpdateMs
+        if (previous != null && t - previous > config.frameGapResetMs) resetTimers()
+        lastUpdateMs = t
+
         // Pencere dışına çıkmış eski esnemeleri at
         while (yawnTimes.isNotEmpty() && t - yawnTimes.first() > config.yawnCountWindowMs) {
             yawnTimes.removeFirst()
@@ -102,13 +111,30 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
             } else {
                 distractedSince = null
             }
-            // Nedenini bildiğimiz kayıpta "yola bakın" yeterli; ayrıca "yüz yok" denmez.
+
+            // Gözler kapalıyken yüz kaybolduysa en tehlikeli durum olabilir: sürücü uyudu ve başı
+            // düştü. Süre SIFIRLANMAZ, saymaya devam eder ve mikro uyku alarmı çalar.
+            // Kısa kopmada (titreme) süre her durumda korunur; uzun kayıpta ise yalnızca gözler
+            // kırpmadan uzun süredir kapalıysa (baş çevirirken kırpmak uyku değildir).
+            val closedStart = eyesClosedSince
+            val maybeAsleep = closedStart != null && (
+                lostMs <= config.faceLostBridgeMs ||
+                    (closedMsAtLastFace >= config.faceLostEyesClosedMinMs && lostMs <= config.faceLostAsleepMaxMs)
+                )
+            if (closedStart != null && maybeAsleep) {
+                eyesClosedMs = t - closedStart
+                if (eyesClosedMs >= config.microSleepMs) active += AlertType.MICROSLEEP
+            } else {
+                eyesClosedSince = null
+            }
+
+            // Nedenini bildiğimiz kayıpta "yola bakın" / "uyanın" yeterli; ayrıca "yüz yok" denmez.
             // Araç dururken dikkat uyarısı kapalı olduğundan "yüz yok" bilgisi korunur.
             val coveredByDistraction = turnedAway && speedRules.distractionAlerts
-            if (lostMs >= config.noFaceMs && !coveredByDistraction) active += AlertType.NO_FACE
+            val reasonKnown = coveredByDistraction || AlertType.MICROSLEEP in active
+            if (lostMs >= config.noFaceMs && !reasonKnown) active += AlertType.NO_FACE
 
-            // Yüz yokken göz/ağız süreleri anlamsız: sıfırla
-            eyesClosedSince = null
+            // Yüz yokken ağız süresi anlamsız: sıfırla
             mouthOpenSince = null
             currentYawnCounted = false
         } else {
@@ -133,6 +159,7 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
             } else {
                 eyesClosedSince = null // göz açıldı (ya da esneniyor): sayaç baştan başlar
             }
+            closedMsAtLastFace = eyesClosedMs // yüz bir sonraki karede kaybolursa kullanılacak
 
             // ---- 2) PERCLOS: son 60 sn'de kapalı kare oranı ----
             if (perclosTracker.coveredMs >= config.perclosMinCoverageMs &&
@@ -226,14 +253,21 @@ class DriverStateEngine(config: DetectionConfig = DetectionConfig()) {
 
     /** İzleme yeniden başlatıldığında tüm geçmişi temizler */
     fun reset() {
+        resetTimers()
+        lastUpdateMs = null
+        yawnTimes.clear()
+        lastAlertAt.clear()
+    }
+
+    /** Kesintisiz gözlem gerektiren ölçümleri baştan başlatır (esneme sayısı ve cooldown kalır) */
+    private fun resetTimers() {
         perclosTracker = PerclosTracker(config.perclosWindowMs)
         eyesClosedSince = null
+        closedMsAtLastFace = 0L
         mouthOpenSince = null
         distractedSince = null
         noFaceSince = null
         turnedAtLastFace = false
         currentYawnCounted = false
-        yawnTimes.clear()
-        lastAlertAt.clear()
     }
 }

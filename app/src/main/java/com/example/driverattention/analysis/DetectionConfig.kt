@@ -42,6 +42,20 @@ data class DetectionConfig(
     // --- Yüz yok ---
     val noFaceMs: Long = 3_000,
 
+    // --- Gözler kapalıyken yüz kaybolursa (uyuyan sürücünün başı düşebilir) ---
+    // Tespit bir anlığına koparsa (titreme) göz kapanma süresi sıfırlanmaz
+    val faceLostBridgeMs: Long = 500,
+    // Daha uzun kayıpta: gözler kayıptan önce en az bu kadar kapalıysa "hâlâ kapalı" sayılır.
+    // Normal kırpma 100–400 ms sürer; baş çevirirken kırpmak mikro uyku sanılmasın.
+    val faceLostEyesClosedMinMs: Long = 500,
+    // Yüz bu süreden uzun görünmezse artık uyku varsayılmaz → "yüz yok"
+    val faceLostAsleepMaxMs: Long = 30_000,
+
+    // --- Kare akışındaki kopma ---
+    // İki kare arası bundan uzunsa (uygulama arka plandaydı, kamera kesildi) aradaki süre
+    // GÖZLENMEMİŞTİR: "ne zamandan beri?" sayaçları ve PERCLOS penceresi baştan başlar.
+    val frameGapResetMs: Long = 2_000,
+
     // --- Tekrar önleme (cooldown) ---
     val cooldownMs: Long = 5_000,        // aynı uyarı en erken 5 sn sonra tekrar çalar
     val fatigueRepeatMs: Long = 60_000,  // yorgunluk kalıcı bir durum: dakikada bir hatırlat

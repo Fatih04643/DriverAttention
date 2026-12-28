@@ -46,6 +46,19 @@ data class AppSettings(
     val simulateSpeed: Boolean = false,
     val simulatedSpeedKmh: Float = 50f,
 ) {
+    /**
+     * Simülasyonlar yalnızca debug modu açıkken etkilidir. Debug kapanınca anahtarları ekrandan
+     * kaybolur; arka planda çalışmaya devam etselerdi (ör. simüle hız 0) mikro uyku alarmı
+     * araç giderken bile sessiz kalırdı.
+     */
+    val speedSimulationActive: Boolean get() = debugMode && simulateSpeed
+    val fatigueSimulationActive: Boolean get() = debugMode && simulateFatigue
+
+    /** Debug modunu açar/kapatır; kapatırken simülasyonları da kapatır (tekrar açınca geri gelmesin) */
+    fun withDebugMode(enabled: Boolean): AppSettings =
+        if (enabled) copy(debugMode = true)
+        else copy(debugMode = false, simulateSpeed = false, simulateFatigue = false)
+
     /** Kalibrasyon sonucunu da hesaba katarak karar motoru yapılandırmasını üretir */
     fun toDetectionConfig(calibration: CalibrationResult?) = DetectionConfig(
         earThreshold = calibration?.let { it.openEar * earCalibrationFactor } ?: defaultEarThreshold,

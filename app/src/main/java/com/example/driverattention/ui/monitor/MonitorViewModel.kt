@@ -20,6 +20,7 @@ import com.example.driverattention.analysis.AlertType
 import com.example.driverattention.analysis.FatigueScore
 import com.example.driverattention.analysis.FatigueScoreCalculator
 import com.example.driverattention.analysis.FatigueScoreConstants
+import com.example.driverattention.analysis.FrameWatchdog
 import com.example.driverattention.analysis.SpeedPolicy
 import com.example.driverattention.analysis.SpeedRules
 import com.example.driverattention.location.SpeedProvider
@@ -41,6 +42,8 @@ import com.example.driverattention.data.SessionRepository
 import com.example.driverattention.data.SettingsRepository
 import com.example.driverattention.detection.FaceFrame
 import com.example.driverattention.detection.FaceLandmarkerHelper
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +56,13 @@ import kotlin.math.ceil
 
 /** Uygulamanın çalışma modu */
 enum class MonitorMode { CALIBRATING, MONITORING, STOPPED }
+
+/** İzlemenin çalışmasını engelleyen arıza (sürücüyle değil, sistemle ilgili) */
+enum class MonitorFault {
+    MODEL,     // yüz modeli yüklenemedi
+    CAMERA,    // kamera açılamadı
+    NO_FRAMES, // izleme sırasında kare gelmiyor (kamera kesildi / model dondu)
+}
 
 /** Kalibrasyon ekranının o anki adımı */
 sealed interface CalibrationStep {
@@ -98,6 +108,7 @@ data class MonitorUiState(
     val criticalAlertCount: Int = 0,           // bu sürüşteki kritik uyarı sayısı ("N. uyarı")
     val criticalThumb: Bitmap? = null,         // kritik katmandaki küçük kamera görüntüsü
     val csvRecording: Boolean = false,
+    val fault: MonitorFault? = null,           // dolu ise izleme ÇALIŞMIYOR; ekranda ve sesli bildirilir
     val error: String? = null,
 )
 
@@ -142,6 +153,9 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     private var calibrationFailed = false
     private val calibrationSamples = mutableListOf<FaceMetrics>()
     private var csvLogger: MetricsCsvLogger? = null
+    // Kareler kesilirse sürücüye haber veren bekçi (lock içinde kullanılır)
+    private val watchdog = FrameWatchdog()
+    private var watchdogJob: Job? = null
 
     // --- FPS ölçümü: 1 sn'lik pencerede gelen sonuç sayısı ---
     private var fpsFrameCount = 0
@@ -168,7 +182,11 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 context = getApplication(),
                 onResult = ::onFaceResult,
                 onError = { msg -> _uiState.update { it.copy(error = msg) } },
-            ).also { h -> _uiState.update { it.copy(delegate = h.activeDelegate) } }
+            ).also { h ->
+                _uiState.update {
+                    it.copy(delegate = h.activeDelegate, fault = if (h.isReady) it.fault else MonitorFault.MODEL)
+                }
+            }
         }
 
         // CNN göz modeli kendi thread'inde yüklenir; yüklenemezse uygulama EAR ile çalışır
@@ -256,8 +274,9 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
             when (mode) {
                 MonitorMode.CALIBRATING -> processCalibration(frame.timestampMs, metrics)
                 MonitorMode.MONITORING -> {
+                    watchdog.onFrame(SystemClock.uptimeMillis())
                     // ---- Hız (Faz 8): simülasyon açıksa elle verilen hız, değilse GPS ----
-                    val speed = if (settings.simulateSpeed) {
+                    val speed = if (settings.speedSimulationActive) {
                         SpeedReading(settings.simulatedSpeedKmh, SpeedSource.SIMULATED)
                     } else {
                         speedProvider.current(frame.timestampMs)
@@ -294,7 +313,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                         // Araç dururken esneme uyarılmaz ama skora yine sayılır ("kaydedilir")
                         yawnActive = AlertType.YAWN in output.status.detectedConditions,
                         distractionActive = AlertType.DISTRACTION in output.status.activeConditions,
-                        overrideScore = if (settings.simulateFatigue) settings.simulatedFatigueScore else null,
+                        overrideScore = if (settings.fatigueSimulationActive) settings.simulatedFatigueScore else null,
                     )
                     fatigue.announcement?.let { alertManager.announceFatigue(it) }
                     val lastSave = lastScoreSaveMs
@@ -461,6 +480,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         sessionRepository.startSession(engine.config.earThreshold, calibrated = newCalibration != null)
         speedProvider.start() // konum izni yoksa hiçbir şey yapmaz
         csvLogger = if (settings.debugMode) MetricsCsvLogger.create(getApplication()) else null
+        startWatchdog()
 
         _uiState.update {
             it.copy(
@@ -482,15 +502,89 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------------------------------------------------------------------
+    // İzleme gerçekten çalışıyor mu? (bekçi + arka plan)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Saniyede bir kare gelip gelmediğini kontrol eder. Karelerin gelmesine bağlı olmadığı için
+     * (ayrı bir zamanlayıcı) kamera tamamen dursa bile çalışır. (lock içinde çağrılmalı)
+     */
+    private fun startWatchdog() {
+        watchdog.start(SystemClock.uptimeMillis())
+        watchdogJob?.cancel()
+        watchdogJob = viewModelScope.launch {
+            while (true) {
+                delay(WATCHDOG_INTERVAL_MS)
+                synchronized(lock) { checkFrames() }
+            }
+        }
+    }
+
+    private fun checkFrames() {
+        if (mode != MonitorMode.MONITORING) return
+        when (watchdog.check(SystemClock.uptimeMillis())) {
+            FrameWatchdog.Event.STALLED -> {
+                alertManager.announceSystem(MSG_NO_FRAMES, problem = true)
+                // Son durum ("Dikkatli") ekranda donup kalmasın
+                _uiState.update {
+                    it.copy(
+                        fault = it.fault ?: MonitorFault.NO_FRAMES,
+                        status = null, face = null, metrics = null, eyeDecisions = null, criticalThumb = null,
+                    )
+                }
+            }
+            FrameWatchdog.Event.RECOVERED -> {
+                alertManager.announceSystem(MSG_RESUMED, problem = false)
+                _uiState.update { it.copy(fault = null) }
+            }
+            null -> Unit
+        }
+    }
+
+    /**
+     * Uygulama ekrandan gitti (navigasyon açıldı, telefon geldi, ekran kapandı). Android arka
+     * planda kamerayı kapatır, yani sürücü İZLENMİYOR: bunu sesli olarak bildir.
+     */
+    fun onAppBackgrounded() = synchronized(lock) {
+        if (mode != MonitorMode.MONITORING) return@synchronized
+        watchdog.pause()
+        alertManager.stop() // ekranda olmayan bir alarm çalmaya devam etmesin
+        speedProvider.stop()
+        alertManager.announceSystem(MSG_BACKGROUND, problem = true)
+    }
+
+    /** Uygulama geri geldi: kamera kendiliğinden açılır; karar motoru sayaçları baştan başlatır */
+    fun onAppForegrounded() = synchronized(lock) {
+        if (mode != MonitorMode.MONITORING || !watchdog.isPaused) return@synchronized
+        alertManager.stop() // "izleme durdu" cümlesi hâlâ okunuyorsa kes
+        speedProvider.start()
+        // "Devam ediyor" demek için ilk karenin gerçekten gelmesi beklenir (RECOVERED)
+        watchdog.resume(SystemClock.uptimeMillis())
+    }
+
+    /** Kamera bağlandı / bağlanamadı (CameraPreview'dan) */
+    fun onCameraReady(ready: Boolean) = _uiState.update {
+        when {
+            !ready -> it.copy(fault = it.fault ?: MonitorFault.CAMERA)
+            it.fault == MonitorFault.CAMERA -> it.copy(fault = null)
+            else -> it
+        }
+    }
+
     /** Açık oturumu kapatır (lock içinde çağrılmalı) */
     private fun endSessionIfMonitoring() {
         if (mode != MonitorMode.MONITORING) return
+        watchdogJob?.cancel()
+        watchdogJob = null
         alertManager.stop()
         speedProvider.stop() // izleme yokken GPS'i kapat (pil)
         val path = csvLogger?.let { it.close(); it.file.absolutePath }
         csvLogger = null
         sessionRepository.finishSession(path)
-        _uiState.update { it.copy(csvRecording = false) }
+        _uiState.update {
+            it.copy(csvRecording = false, fault = it.fault.takeIf { f -> f != MonitorFault.NO_FRAMES })
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -591,5 +685,11 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         private const val MEASURE_MS = 5_000L
         private const val CNN_TIMEOUT_MS = 200L
         private const val CRITICAL_THUMB_LINGER_MS = 2_000L
+        private const val WATCHDOG_INTERVAL_MS = 1_000L
+
+        // Sesli cümleler (AlertManager'daki diğer cümleler gibi kodda)
+        private const val MSG_NO_FRAMES = "Dikkat! Kamera görüntüsü alınamıyor. Şu anda izlenmiyorsunuz."
+        private const val MSG_BACKGROUND = "İzleme durdu. Uygulama ekranda değilken sizi izleyemez."
+        private const val MSG_RESUMED = "İzleme devam ediyor."
     }
 }

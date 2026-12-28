@@ -199,7 +199,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             ) { v -> viewModel.update { it.copy(showOverlay = v) } }
             SwitchSetting(
                 stringResource(R.string.settings_debug), s.debugMode, stringResource(R.string.settings_debug_hint),
-            ) { v -> viewModel.update { it.copy(debugMode = v) } }
+            ) { v -> viewModel.update { it.withDebugMode(v) } }
             // Simülasyonlar sadece debug modunda (masa başı test araçları)
             if (s.debugMode) {
                 SwitchSetting(

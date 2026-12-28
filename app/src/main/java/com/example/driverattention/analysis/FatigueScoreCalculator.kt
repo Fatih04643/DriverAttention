@@ -71,6 +71,7 @@ class FatigueScoreCalculator {
 
     private var startMs: Long? = null
     private var lastComputeMs: Long? = null
+    private var lastFrameMs: Long? = null
     private var smoothed = 0f
     private var last: FatigueScore = FatigueScore(0f, 0f, FatigueLevel.NORMAL, FatigueComponents.ZERO, null)
 
@@ -106,6 +107,11 @@ class FatigueScoreCalculator {
     ): FatigueScore {
         val t = timestampMs
         if (startMs == null) startMs = t
+
+        // Uygulama arka plandayken geçen süre "uzun göz kapanması" sayılmasın
+        val previous = lastFrameMs
+        if (previous != null && t - previous > C.FRAME_GAP_RESET_MS) closedSince = null
+        lastFrameMs = t
 
         trackEyeClosure(t, eyesClosed)
         if (yawnActive && !wasYawning) yawns.addLast(t)

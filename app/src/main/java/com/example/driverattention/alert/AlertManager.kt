@@ -146,6 +146,21 @@ class AlertManager(context: Context) {
         }
     }
 
+    /**
+     * Sistemin kendi durumuyla ilgili bildirim (sürücüyle ilgili değil): "izleme durdu" gibi.
+     * Sürücü ekrana bakmadığı için SESLİ olmalı; aksi hâlde izlendiğini sanmaya devam eder.
+     * @param problem true ise önce bip + titreşim (izleme çalışmıyor), false ise sadece cümle
+     */
+    fun announceSystem(message: String, problem: Boolean) {
+        Log.i(TAG, "Sistem bildirimi: $message")
+        val canSpeak = voiceEnabled && ttsReady
+        if (problem) vibrate(longArrayOf(0, 300, 150, 300), intArrayOf(0, 255, 0, 255))
+        // Sesli uyarı kapalıysa ya da Türkçe ses yüklü değilse en azından bip duyulsun
+        val beep = soundEnabled && (problem || !canSpeak)
+        if (beep) toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP2, 300)
+        mainHandler.postDelayed({ speak(message) }, if (beep) 400L else 0L)
+    }
+
     private fun vibrate(timings: LongArray, amplitudes: IntArray) {
         val v = vibrator ?: return
         if (!vibrationEnabled || !v.hasVibrator()) return

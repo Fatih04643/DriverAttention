@@ -100,14 +100,15 @@ class MetricsAndConfigTest {
     }
 
     @Test
-    fun faceLost_resetsEyeTimer() {
-        // Gözler 1 sn kapalı → yüz kayboldu → yüz geri geldi, gözler 1 sn daha kapalı.
-        // Toplam 2 sn ama kesintisiz değil: mikro uyku SAYILMAMALI.
+    fun faceLostWhileEyesClosed_keepsEyeTimer() {
+        // Gözler 1 sn kapalı → yüz kayboldu → yüz geri geldi, gözler hâlâ kapalı.
+        // Gözlerin açıldığı hiç görülmedi: sürücü uyuyor olabilir, mikro uyku SAYILMALI.
+        // (Önceden süre sıfırlanıyordu ve başı düşen sürücüde alarm hiç çalmıyordu.)
         val sim = Sim()
         sim.run(1_000, metrics(ear = 0.1f))
         sim.run(500, null)
         sim.run(1_000, metrics(ear = 0.1f))
-        assertEquals(0, sim.count(AlertType.MICROSLEEP))
+        assertEquals(1, sim.count(AlertType.MICROSLEEP))
     }
 
     @Test
@@ -192,5 +193,19 @@ class MetricsAndConfigTest {
         val sim = Sim(DriverStateEngine(AppSettings().toDetectionConfig(r)))
         repeat(60) { i -> sim.run(1_000, metrics(pitch = if (i % 2 == 0) 7f else 15f)) }
         assertEquals(0, sim.count(AlertType.DISTRACTION))
+    }
+
+    // ---- Simülasyon güvenliği ----
+
+    @Test
+    fun simulations_workOnlyInDebugMode_andDoNotComeBack() {
+        val on = AppSettings(debugMode = true, simulateSpeed = true, simulateFatigue = true)
+        assertTrue(on.speedSimulationActive && on.fatigueSimulationActive)
+        // Eski kurulumda kayıtlı kalmış durum: debug kapalı ama simülasyon anahtarı açık
+        val stale = on.copy(debugMode = false)
+        assertTrue(!stale.speedSimulationActive && !stale.fatigueSimulationActive)
+        // Kapatıp yeniden açınca simülasyonlar kapalı gelmeli
+        val reopened = on.withDebugMode(false).withDebugMode(true)
+        assertTrue(!reopened.simulateSpeed && !reopened.simulateFatigue)
     }
 }

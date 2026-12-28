@@ -13,7 +13,9 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -33,14 +35,18 @@ private const val TAG = "CameraPreview"
  * İkisi de 4:3 en-boy oranında istenir; böylece analiz edilen kare ile ekranda
  * görünen kare aynı görüş alanına sahip olur ve landmark overlay doğru hizalanır.
  * Kamera ekranın yaşam döngüsüne bağlıdır: uygulama arka plana geçince kapanır.
+ *
+ * @param onCameraReady kamera bağlanınca true, bağlanamazsa false (sürücüye bildirmek için)
  */
 @Composable
 fun CameraPreview(
     analysisExecutor: Executor,
     analyzer: ImageAnalysis.Analyzer,
     modifier: Modifier = Modifier,
+    onCameraReady: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val currentOnCameraReady by rememberUpdatedState(onCameraReady)
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val previewView = remember {
@@ -57,7 +63,13 @@ fun CameraPreview(
         var cameraProvider: ProcessCameraProvider? = null
 
         providerFuture.addListener({
-            val provider = providerFuture.get()
+            val provider = try {
+                providerFuture.get()
+            } catch (e: Exception) {
+                Log.e(TAG, "Kamera servisi alınamadı", e)
+                currentOnCameraReady(false)
+                return@addListener
+            }
             cameraProvider = provider
 
             val aspect43 = AspectRatioStrategy(
@@ -98,8 +110,10 @@ fun CameraPreview(
                     preview,
                     imageAnalysis,
                 )
+                currentOnCameraReady(true)
             } catch (e: Exception) {
                 Log.e(TAG, "Kamera başlatılamadı", e)
+                currentOnCameraReady(false)
             }
         }, ContextCompat.getMainExecutor(context))
 

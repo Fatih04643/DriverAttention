@@ -60,6 +60,7 @@ import com.example.driverattention.analysis.FatigueScore
 import com.example.driverattention.analysis.FatigueScoreConstants as C
 import com.example.driverattention.analysis.SpeedBand
 import com.example.driverattention.camera.CameraPreview
+import com.example.driverattention.location.SpeedSource
 import com.example.driverattention.ui.nameRes
 import com.example.driverattention.ui.theme.AppColors
 import com.example.driverattention.ui.theme.colors
@@ -92,6 +93,7 @@ fun DeveloperModeScreen(state: MonitorUiState, viewModel: MonitorViewModel) {
                 analysisExecutor = viewModel.analysisExecutor,
                 analyzer = viewModel.frameAnalyzer,
                 modifier = Modifier.fillMaxSize(),
+                onCameraReady = viewModel::onCameraReady,
             )
             val face = state.face
             if (state.showOverlay && face != null) {
@@ -172,6 +174,8 @@ private fun androidx.compose.foundation.layout.BoxScope.CameraPills(state: Monit
                 Pill { Text(stringResource(R.string.dev_fatigue_pill, "%.0f".format(it.score)), style = AppType.labelSmall, color = AppColors.text) }
             }
         }
+        // Simülasyon açıkken ölçümler gerçek değildir; araçta açık unutulmasın diye belirgin etiket
+        if (state.speed.source == SpeedSource.SIMULATED || state.fatigue?.simulated == true) SimulationPill()
         val s = state.status
         if (state.mode == MonitorMode.MONITORING && s != null) {
             s.detectedConditions.sortedByDescending { it.level }.forEach { type ->

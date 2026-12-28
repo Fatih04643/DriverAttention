@@ -11,6 +11,7 @@
     <string name="pill_monitoring">İzleniyor</string>
     <string name="pill_stopped">Durduruldu</string>
     <string name="pill_calibrating">Kalibre ediliyor</string>
+    <string name="pill_fault">İzlenmiyor</string>
 
     <!-- Kamera üstündeki haplar -->
     <string name="face_detected">Yüz algılandı</string>
@@ -34,6 +35,10 @@
     <string name="status_fatigue_perclos_desc">Gözleriniz sık kapanıyor. Mola vermeyi düşünün.</string>
     <string name="status_no_face_title">Yüz bulunamadı</string>
     <string name="status_no_face_desc">Telefonu yüzünüzü görecek şekilde yerleştirin.</string>
+    <string name="status_fault_title">İzleme çalışmıyor</string>
+    <string name="status_fault_no_frames_desc">Kamera görüntüsü gelmiyor. Güvenli bir yerde durup uygulamayı yeniden açın.</string>
+    <string name="status_fault_camera_desc">Kamera açılamadı. Başka bir uygulama kamerayı kullanıyor olabilir.</string>
+    <string name="status_fault_model_desc">Yüz modeli yüklenemedi. Uygulamayı yeniden açın.</string>
     <string name="status_microsleep_title">Gözler kapalı</string>
     <string name="status_microsleep_desc">Hemen yola odaklanın.</string>
 

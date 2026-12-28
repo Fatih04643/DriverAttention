@@ -53,6 +53,9 @@ class FaceLandmarkerHelper(
     var activeDelegate: String = "-"
         private set
 
+    /** Model yüklenebildi mi? false ise yüz hiç tespit edilemez */
+    val isReady: Boolean get() = faceLandmarker != null
+
     // Sonuç geldiğinde görüntü boyutunu bilmek için son gönderilen karenin boyutu
     @Volatile private var lastWidth = 0
     @Volatile private var lastHeight = 0
