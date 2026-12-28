@@ -38,7 +38,8 @@ data class AppSettings(
     // --- Görünüm / geliştirici ---
     val lowLightEnhancement: Boolean = true, // karanlıkta histogram eşitleme
     val showOverlay: Boolean = true,
-    val debugMode: Boolean = true, // FPS/ölçüm paneli + CSV kaydı
+    // Varsayılan kapalı: sıradan kullanıcı teknik paneli görmesin, ölçümleri haberi olmadan kaydedilmesin
+    val debugMode: Boolean = false, // FPS/ölçüm paneli + CSV kaydı
     // Debug: yorgunluk skorunu elle ayarla (sesli uyarı / mola butonu masa başında denensin diye)
     val simulateFatigue: Boolean = false,
     val simulatedFatigueScore: Float = 50f,

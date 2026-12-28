@@ -195,6 +195,15 @@ class MetricsAndConfigTest {
         assertEquals(0, sim.count(AlertType.DISTRACTION))
     }
 
+    // ---- Gerçek kullanıcı varsayılanları ----
+
+    @Test
+    fun freshInstall_hasNoDebugOrSimulation() {
+        val d = AppSettings()
+        assertTrue(!d.debugMode && !d.simulateSpeed && !d.simulateFatigue)
+        assertTrue("uyarılar açık gelmeli", d.soundEnabled && d.vibrationEnabled && d.voiceEnabled)
+    }
+
     // ---- Simülasyon güvenliği ----
 
     @Test

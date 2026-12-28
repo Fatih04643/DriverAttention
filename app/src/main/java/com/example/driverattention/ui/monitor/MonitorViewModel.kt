@@ -20,6 +20,7 @@ import com.example.driverattention.analysis.AlertType
 import com.example.driverattention.analysis.FatigueScore
 import com.example.driverattention.analysis.FatigueScoreCalculator
 import com.example.driverattention.analysis.FatigueScoreConstants
+import com.example.driverattention.analysis.CriticalAlarmLatch
 import com.example.driverattention.analysis.FrameWatchdog
 import com.example.driverattention.analysis.SpeedPolicy
 import com.example.driverattention.analysis.SpeedRules
@@ -84,7 +85,7 @@ data class MonitorUiState(
     val processingTimeMs: Long = 0,
     val delegate: String = "-",
     val showOverlay: Boolean = true,
-    val debugMode: Boolean = true,
+    val debugMode: Boolean = false,
     val brightness: Float = 0f,          // kamera karesinin ortalama parlaklığı
     val lowLightActive: Boolean = false, // bu karede histogram eşitleme uygulandı mı
     val preprocessMs: Long = 0,
@@ -107,6 +108,7 @@ data class MonitorUiState(
     val perclosThreshold: Float = 0.15f,       // geliştirici paneli: PERCLOS eşiği
     val criticalAlertCount: Int = 0,           // bu sürüşteki kritik uyarı sayısı ("N. uyarı")
     val criticalThumb: Bitmap? = null,         // kritik katmandaki küçük kamera görüntüsü
+    val criticalAcknowledged: Boolean = false, // "Uyanığım"a basıldı, susturma süresi sürüyor
     val csvRecording: Boolean = false,
     val fault: MonitorFault? = null,           // dolu ise izleme ÇALIŞMIYOR; ekranda ve sesli bildirilir
     val error: String? = null,
@@ -155,6 +157,8 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     private var csvLogger: MetricsCsvLogger? = null
     // Kareler kesilirse sürücüye haber veren bekçi (lock içinde kullanılır)
     private val watchdog = FrameWatchdog()
+    // Kritik alarm şu an çalmalı mı? (lock içinde kullanılır)
+    private val alarmLatch = CriticalAlarmLatch()
     private var watchdogJob: Job? = null
 
     // --- FPS ölçümü: 1 sn'lik pencerede gelen sonuç sayısı ---
@@ -287,8 +291,18 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                         frame.timestampMs, metrics, speedRules,
                         eyesClosed = decisions?.closed(method), // seçili yöntem: EAR / CNN / hibrit
                     )
+                    // Kritik alarm: gözler kapalı olduğu sürece kesintisiz. Diğer uyarılardan ÖNCE
+                    // ayarlanır ki aynı karedeki daha önemsiz bir bip alarmı bölmesin.
+                    val alarmOn = alarmLatch.update(
+                        frame.timestampMs,
+                        critical = AlertType.MICROSLEEP in output.status.activeConditions,
+                        // Arka plana geçerken yolda kalan son kare alarmı yeniden açmasın: sonraki kare
+                        // gelmeyeceği için onu kapatacak kimse olmazdı
+                        audible = speedRules.microsleepAudible && !watchdog.isPaused,
+                    )
+                    alertManager.setCriticalAlarm(alarmOn, louder = speedRules.louderAlarm)
                     if (output.newAlerts.isNotEmpty()) {
-                        alertManager.onAlerts(output.newAlerts, louder = speedRules.louderAlarm)
+                        alertManager.onAlerts(output.newAlerts)
                         sessionRepository.recordAlerts(output.newAlerts)
                         val newCritical = output.newAlerts.count { it.type.level == AlertLevel.CRITICAL }
                         if (newCritical > 0) {
@@ -332,7 +346,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                     _uiState.update {
                         it.copy(
                             status = output.status, fatigue = fatigue, speed = speed, speedRules = speedRules,
-                            criticalThumb = thumb,
+                            criticalThumb = thumb, criticalAcknowledged = alarmLatch.isAcknowledged,
                         )
                     }
                 }
@@ -411,11 +425,13 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * "Uyanığım" butonu: çalan alarmı ve sesli uyarıyı susturur. Karar motorunun cooldown
-     * kuralları aynen geçerlidir (sadece şu an çalan ses durdurulur).
+     * "Uyanığım" butonu: çalan alarmı ve sesli uyarıyı susturur, katmanı kapatır. Gözler 5 sn
+     * sonra hâlâ kapalıysa alarm ve katman yeniden açılır (bkz. CriticalAlarmLatch).
      */
-    fun acknowledgeCriticalAlert() {
+    fun acknowledgeCriticalAlert() = synchronized(lock) {
+        alarmLatch.acknowledge(SystemClock.uptimeMillis())
         alertManager.stop()
+        _uiState.update { it.copy(criticalAcknowledged = alarmLatch.isAcknowledged) }
     }
 
     /** Etiketleme modu: "Gözlerim kapalı" butonu basılı / bırakıldı */
@@ -480,6 +496,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         sessionRepository.startSession(engine.config.earThreshold, calibrated = newCalibration != null)
         speedProvider.start() // konum izni yoksa hiçbir şey yapmaz
         csvLogger = if (settings.debugMode) MetricsCsvLogger.create(getApplication()) else null
+        alarmLatch.reset()
         startWatchdog()
 
         _uiState.update {
@@ -490,6 +507,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 drivingStartedAt = SystemClock.elapsedRealtime(),
                 criticalAlertCount = 0,
                 criticalThumb = null,
+                criticalAcknowledged = false,
                 earThreshold = engine.config.earThreshold,
                 distractionMs = engine.config.distractionMs,
                 microSleepMs = engine.config.microSleepMs,
@@ -525,6 +543,9 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         if (mode != MonitorMode.MONITORING) return
         when (watchdog.check(SystemClock.uptimeMillis())) {
             FrameWatchdog.Event.STALLED -> {
+                // Görüntü yokken gözlerin durumu bilinmiyor: çalan alarm sonsuza kadar sürmesin
+                alarmLatch.reset()
+                alertManager.stop()
                 alertManager.announceSystem(MSG_NO_FRAMES, problem = true)
                 // Son durum ("Dikkatli") ekranda donup kalmasın
                 _uiState.update {
@@ -549,6 +570,7 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
     fun onAppBackgrounded() = synchronized(lock) {
         if (mode != MonitorMode.MONITORING) return@synchronized
         watchdog.pause()
+        alarmLatch.reset()
         alertManager.stop() // ekranda olmayan bir alarm çalmaya devam etmesin
         speedProvider.stop()
         alertManager.announceSystem(MSG_BACKGROUND, problem = true)

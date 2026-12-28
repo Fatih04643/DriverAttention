@@ -29,7 +29,8 @@ private fun AlertType.spokenMessage(): String? = when (this) {
  * Sesli ve titreşimli uyarıları yönetir. (Görsel uyarılar — kırmızı yanıp sönme, turuncu
  * banner — Compose arayüzünde DriverStatus'a göre çizilir.)
  *
- *  - KRİTİK : yüksek sesli alarm tonu + güçlü titreşim + ardından Türkçe sesli uyarı
+ *  - KRİTİK : yüksek sesli alarm tonu + güçlü titreşim + Türkçe sesli uyarı; gözler açılana
+ *             kadar KESİNTİSİZ sürer (bkz. [setCriticalAlarm])
  *  - UYARI  : kısa bip + kısa titreşim (+ yorgunluk/dikkat için sesli uyarı)
  *  - BİLGİ  : sadece ekranda gösterilir, ses yok
  *
@@ -43,6 +44,11 @@ class AlertManager(context: Context) {
     @Volatile var voiceEnabled = true
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    // Kritik alarm döngüsünün adımları ayrı bir Handler'da: alarm bitince diğer mesajlara dokunmadan
+    // sadece bunlar iptal edilebilsin
+    private val alarmHandler = Handler(Looper.getMainLooper())
+    @Volatile private var alarmOn = false
+    @Volatile private var alarmLouder = false
 
     // İki ton üreteci (Faz 8): normal alarm %80, otoyol hızında (> 100 km/sa) %100 ve daha uzun.
     // Sistemin alarm ses ayarına dokunmuyoruz; fark ton üretecinin kendi seviyesinden gelir.
@@ -55,6 +61,8 @@ class AlertManager(context: Context) {
         Log.w(TAG, "ToneGenerator oluşturulamadı", e)
         null
     }
+
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
     private val vibrator: Vibrator? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -90,30 +98,75 @@ class AlertManager(context: Context) {
      * Karar motorunun bu karede tetiklediği uyarıları çalar. Aynı anda birden fazla uyarı
      * gelirse sesler üst üste binmesin diye sadece en önemlisi çalınır.
      */
-    fun onAlerts(events: List<AlertEvent>, louder: Boolean = false) {
+    fun onAlerts(events: List<AlertEvent>) {
         // audible = false olanlar (araç dururken mikro uyku) sadece ekranda gösterilir
         val event = events.filter { it.audible }.maxByOrNull { it.type.level } ?: return
         when (event.type.level) {
-            AlertLevel.CRITICAL -> playCritical(event.type, louder)
-            AlertLevel.WARNING -> playWarning(event.type)
+            // Kritik alarm çalarken daha önemsiz bir bip onu bölmesin
+            AlertLevel.WARNING -> if (!alarmOn) playWarning(event.type)
+            AlertLevel.CRITICAL -> Unit // olaya değil duruma bağlı: setCriticalAlarm çalar
             AlertLevel.INFO, AlertLevel.NONE -> Unit // sadece görsel
         }
     }
 
-    private fun playCritical(type: AlertType, louder: Boolean) {
-        // Ton kısa tutulur: sürücü önce dikkat çekici sesi duyar, hemen ardından NE yapması
-        // gerektiğini söyleyen cümleyi. (Önceden ton 1.5 sn sürüyordu ve cümle gözler
-        // kapandıktan ~3 sn sonra başlıyordu; şimdi ~2.3 sn sonra.)
-        val toneMs = if (louder) CRITICAL_TONE_LOUD_MS else CRITICAL_TONE_MS
-        if (soundEnabled) {
-            val generator = if (louder) loudToneGenerator else toneGenerator
-            generator?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, toneMs)
+    /**
+     * Kritik alarmı açar/kapatır. Her karede çağrılabilir; sadece durum değişince iş yapar.
+     * Ne zaman çalacağına CriticalAlarmLatch karar verir.
+     *
+     * Döngü (~6 sn, gözler açılana kadar tekrarlanır):
+     *   ton (0.7 sn) → "Dikkat! Lütfen yola odaklanın." → 3 ton daha → başa dön
+     * Sesli uyarı kapalıysa tonlar aralıksız sürer. Titreşim ayrıca kesintisiz tekrarlanır.
+     *
+     * @Synchronized: bu fonksiyon analiz iş parçacığından, döngü ise ana iş parçacığından çalışır.
+     * Kilit olmasa alarm kapatılırken döngü yeni adımlar planlayabilir ve alarm hiç susmazdı.
+     */
+    @Synchronized
+    fun setCriticalAlarm(on: Boolean, louder: Boolean = false) {
+        alarmLouder = louder
+        if (on == alarmOn) return
+        alarmOn = on
+        Log.i(TAG, if (on) "Kritik alarm başladı" else "Kritik alarm bitti")
+        if (on) {
+            alarmHandler.post { alarmCycle(first = true) }
+            // 0.5 sn titreşim, 0.15 sn ara; 1. adımdan itibaren sonsuz tekrar
+            vibrate(longArrayOf(0, 500, 150), intArrayOf(0, 255, 0), repeatFrom = 1)
+        } else {
+            // Gözler açıldı: yeni ton başlatma. Çalan kısa ton ve ilk cümle kendiliğinden biter;
+            // böylece çok kısa süren bir alarmda da sürücü ne olduğunu duyar.
+            alarmHandler.removeCallbacksAndMessages(null)
+            vibrator?.cancel()
         }
-        // Güçlü titreşim: 3 uzun darbe
-        vibrate(longArrayOf(0, 500, 150, 500, 150, 500), intArrayOf(0, 255, 0, 255, 0, 255))
-        // Sesli uyarı alarm tonu biter bitmez (üst üste binmesin diye 100 ms ara)
-        val delay = toneMs + 100L
-        type.spokenMessage()?.let { msg -> mainHandler.postDelayed({ speak(msg) }, delay) }
+    }
+
+    @Synchronized
+    private fun alarmCycle(first: Boolean) {
+        if (!alarmOn) return
+        val toneMs = if (alarmLouder) CRITICAL_TONE_LOUD_MS else CRITICAL_TONE_MS
+        playAlarmTone(toneMs)
+        // Cümle medya kanalından okunur; o ses sıfırsa yerinde 3 sn sessizlik olurdu → sadece ton
+        val speechAudible = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) != 0
+        if (!voiceEnabled || !ttsReady || !speechAudible) {
+            alarmHandler.postDelayed({ alarmCycle(first = false) }, toneMs + ALARM_TONE_GAP_MS)
+            return
+        }
+        // Cümle, ton biter bitmez (üst üste binmesin diye kısa ara)
+        val message = AlertType.MICROSLEEP.spokenMessage() ?: return
+        val speakAt = toneMs + 100L
+        (if (first) mainHandler else alarmHandler).postDelayed({ speak(message) }, speakAt)
+        // Cümle bittikten sonra sessizlik olmasın: tonlarla devam, sonra başa dön
+        val fillFrom = speakAt + SPEECH_SLOT_MS
+        val period = CRITICAL_TONE_MS + ALARM_TONE_GAP_MS
+        repeat(ALARM_FILL_TONES) { i ->
+            alarmHandler.postDelayed({ playAlarmTone(CRITICAL_TONE_MS) }, fillFrom + i * period)
+        }
+        alarmHandler.postDelayed({ alarmCycle(first = false) }, fillFrom + ALARM_FILL_TONES * period)
+    }
+
+    @Synchronized
+    private fun playAlarmTone(durationMs: Int) {
+        if (!alarmOn || !soundEnabled) return
+        val generator = if (alarmLouder) loudToneGenerator else toneGenerator
+        generator?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, durationMs)
     }
 
     private fun playWarning(type: AlertType) {
@@ -135,7 +188,7 @@ class AlertManager(context: Context) {
             FatigueLevel.VERY_TIRED -> "Lütfen en kısa sürede mola verin."
             else -> return
         }
-        if (level == FatigueLevel.VERY_TIRED) {
+        if (level == FatigueLevel.VERY_TIRED && !alarmOn) { // alarmın sürekli titreşimini kesmesin
             vibrate(longArrayOf(0, 400, 200, 400), intArrayOf(0, 255, 0, 255))
         }
         if (voiceEnabled && ttsReady) {
@@ -161,14 +214,15 @@ class AlertManager(context: Context) {
         mainHandler.postDelayed({ speak(message) }, if (beep) 400L else 0L)
     }
 
-    private fun vibrate(timings: LongArray, amplitudes: IntArray) {
+    /** [repeatFrom]: -1 ise bir kez; değilse bu adımdan itibaren durdurulana kadar tekrarlar */
+    private fun vibrate(timings: LongArray, amplitudes: IntArray, repeatFrom: Int = -1) {
         val v = vibrator ?: return
         if (!vibrationEnabled || !v.hasVibrator()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            v.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+            v.vibrate(VibrationEffect.createWaveform(timings, amplitudes, repeatFrom))
         } else {
             @Suppress("DEPRECATION")
-            v.vibrate(timings, -1)
+            v.vibrate(timings, repeatFrom)
         }
     }
 
@@ -179,7 +233,10 @@ class AlertManager(context: Context) {
     }
 
     /** Çalan tüm sesleri ve titreşimi durdurur (izleme durdurulunca) */
+    @Synchronized
     fun stop() {
+        alarmOn = false
+        alarmHandler.removeCallbacksAndMessages(null)
         mainHandler.removeCallbacksAndMessages(null)
         toneGenerator?.stopTone()
         loudToneGenerator?.stopTone()
@@ -199,5 +256,8 @@ class AlertManager(context: Context) {
         private const val NORMAL_TONE_VOLUME = 80
         private const val CRITICAL_TONE_MS = 700        // kritik alarm tonu (normal)
         private const val CRITICAL_TONE_LOUD_MS = 1_200 // > 100 km/sa: daha yüksek ve biraz daha uzun
+        private const val ALARM_TONE_GAP_MS = 50L       // döngüde iki ton arası
+        private const val SPEECH_SLOT_MS = 2_800L       // "Dikkat! Lütfen yola odaklanın." cümlesine ayrılan süre
+        private const val ALARM_FILL_TONES = 3          // cümleden sonra çalan ton sayısı
     }
 }

@@ -27,10 +27,26 @@ class FrameWatchdogTest {
     }
 
     @Test
-    fun framesNeverArrive_reportedAfter3s_andRepeatedEvery30s() {
+    fun framesNeverArrive_reportedAfterGrace_andRepeatedEvery30s() {
         val sim = Sim()
-        sim.run(35, frames = false)
-        assertEquals(listOf(3_000L to Event.STALLED, 33_000L to Event.STALLED), sim.events)
+        sim.run(40, frames = false)
+        assertEquals(listOf(8_000L to Event.STALLED, 38_000L to Event.STALLED), sim.events)
+    }
+
+    @Test
+    fun modelStillLoadingAtStart_isNotAFault() {
+        val sim = Sim()
+        sim.run(5, frames = false) // model 5 sn'de hazır oldu
+        sim.run(5, frames = true)
+        assertEquals(emptyList<Any>(), sim.events)
+    }
+
+    @Test
+    fun framesStopAfterStart_reportedAfter3s() {
+        val sim = Sim()
+        sim.run(10, frames = true)
+        sim.run(4, frames = false)
+        assertEquals(listOf(13_000L to Event.STALLED), sim.events)
     }
 
     @Test

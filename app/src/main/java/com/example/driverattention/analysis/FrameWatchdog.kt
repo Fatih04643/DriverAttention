@@ -11,11 +11,14 @@ package com.example.driverattention.analysis
  * Saf Kotlin: zaman parametre olarak gelir, birim testlerinde sahte zamanla test edilir.
  *
  * @param timeoutMs bu kadar süre kare gelmezse izleme durmuş sayılır
+ * @param startGraceMs "Başlat"tan sonra İLK kare için tanınan süre. Uygulama yeni açıldıysa yüz
+ *                  modelinin GPU'da hazırlanması 3–4 sn sürer; bu bir arıza değildir.
  * @param repeatMs  arıza sürerken uyarı bu aralıkla tekrarlanır
  */
 class FrameWatchdog(
     private val timeoutMs: Long = 3_000,
     private val repeatMs: Long = 30_000,
+    private val startGraceMs: Long = 8_000,
 ) {
     enum class Event {
         STALLED,   // kare gelmiyor (ilk kez ya da hatırlatma)
@@ -32,9 +35,9 @@ class FrameWatchdog(
     var isPaused = false
         private set
 
-    /** İzleme başladı. İlk kare için de [timeoutMs] kadar beklenir. */
+    /** İzleme başladı. İlk kare için [startGraceMs] kadar beklenir. */
     fun start(nowMs: Long) {
-        lastFrameMs = nowMs
+        lastFrameMs = nowMs + (startGraceMs - timeoutMs)
         lastReportMs = null
         awaitingFirstFrame = false
         isPaused = false

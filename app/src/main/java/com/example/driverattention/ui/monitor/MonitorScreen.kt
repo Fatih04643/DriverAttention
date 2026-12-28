@@ -178,26 +178,25 @@ private fun MonitorContent(viewModel: MonitorViewModel) {
  * Kritik katmanın ne zaman görüneceğine karar verir:
  *  - KRİTİK seviye başlayınca açılır.
  *  - Gözler açılınca (KRİTİK biter) 1 sn daha kalır, sonra kendiliğinden kapanır.
- *  - "Uyanığım"a basılınca alarm susturulur ve katman hemen kapanır; aynı KRİTİK
- *    olay sürdüğü sürece tekrar açılmaz (yeni bir olay başlarsa açılır).
+ *  - "Uyanığım"a basılınca alarm susturulur ve katman hemen kapanır; gözler 5 sn sonra hâlâ
+ *    kapalıysa alarmla birlikte yeniden açılır (alarm çalarken susturma butonu hep görünür olmalı).
  */
 @Composable
 private fun CriticalOverlayHost(state: MonitorUiState, viewModel: MonitorViewModel) {
     val critical = state.mode == MonitorMode.MONITORING && state.status?.level == AlertLevel.CRITICAL
+    val acknowledged = state.criticalAcknowledged
     var visible by remember { mutableStateOf(false) }
-    var acknowledged by remember { mutableStateOf(false) }
     // Gözler açıldıktan sonraki 1 sn'de son süre ekranda kalsın (0'a düşüp kaybolmasın)
     var lastClosedMs by remember { mutableLongStateOf(0L) }
     val closedNow = state.status?.eyesClosedMs ?: 0L
     if (closedNow > 0) lastClosedMs = closedNow
 
-    LaunchedEffect(critical) {
+    LaunchedEffect(critical, acknowledged) {
         if (critical) {
-            if (!acknowledged) visible = true
+            visible = !acknowledged
         } else {
             delay(CRITICAL_LINGER_MS)
             visible = false
-            acknowledged = false
         }
     }
 
@@ -207,7 +206,6 @@ private fun CriticalOverlayHost(state: MonitorUiState, viewModel: MonitorViewMod
             eyesClosedMs = if (critical) closedNow else lastClosedMs,
             onAcknowledge = {
                 viewModel.acknowledgeCriticalAlert()
-                acknowledged = true
                 visible = false
             },
         )
